@@ -128,6 +128,7 @@
       else { noise(t, 0.09, 0.11, 1800); noise(t + 0.055, 0.12, 0.08, 3200); noise(t + 0.14, 0.08, 0.045, 900, 'highpass'); }
     } catch (e) { /* 沒有音訊裝置時靜音即可 */ }
   }
+  SV.bgmPlaying = () => !!bgm && !bgm.paused;
   function music(on) {
     if (on && musicOn) {
       if (!bgm) { bgm = new Audio('../outputs/Sealed%20Register.mp3'); bgm.loop = true; bgm.volume = 0.35; }

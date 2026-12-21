@@ -233,7 +233,7 @@
       .text('展間裡的學生文字出自事件理解卡與審查會問卷，輕修錯字，不改原意；只標科別與屏蔽後的姓名。', 28, { color: sp.t.sub })
       .rule().label('AI 生成內容')
       .text('AI 初稿、NotebookLM 口述導覽、水墨地景與太魯閣山景皆為 AI 生成，展間內逐一標示，不作為史實依據。', 28, { color: sp.t.sub })
-      .label('其他').text('立體地形高程：Terrain Tiles（AWS Open Data，含 SRTM）。縣界：g0v/twgeojson（CC0）。字型：Noto Serif TC（SIL OFL）。', 24, { color: sp.t.mute });
+      .label('其他').text('立體地形高程：Terrain Tiles（AWS Open Data，含 SRTM）。縣界：g0v/twgeojson（CC0）。字型：Noto Serif TC（SIL OFL）。環境錄音（海浪、溪水、山風、蟲鳴）：Freesound 上的 CC0 實地錄音，非花蓮當地錄製，上傳者為 Alex_hears_things、SoundsLikeYukon、Partiels、TRP。', 24, { color: sp.t.mute });
     const sc = sp.finish();
     let sw = 0.62, sh = (sw * sc.height) / sc.width;
     if (sh > 1.82) { sw *= 1.82 / sh; sh = 1.82; }
@@ -865,6 +865,7 @@
   //  事件展間（走進畫裡）
   // ====================================================================
   let audio = null;
+  SV.guidePlaying = () => !!audio && !audio.paused;
   function stopAudio() {
     if (audio) { audio.pause(); audio.src = ''; audio = null; }
   }

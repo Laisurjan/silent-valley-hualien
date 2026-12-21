@@ -126,6 +126,181 @@
     },
   };
 
+  // ---------- 環境音與氛圍音（全部即時合成；不模擬任何族群的樂器或歌謠，只用自然聲與中性長音） ----------
+  // 教室：很輕的空間底噪。歷史層：風、遠處溪水、低沉長音、偶爾一兩聲清亮的泛音。
+  // 展間各有聲景：大港口是海浪，太魯閣是溪谷水聲，大分是山風，七腳川是平原的風與蟲鳴。
+  // 做法：立體聲噪音源＋殘響（程式產生的脈衝響應）＋壓縮器，讓聲音有空間感；
+  // 風是兩層、濾波頻率不規則飄移的陣風；溪水是低頻水流加上大量隨機的水滴泛音；
+  // 海浪是一波一波湧上、碎開、退去的事件，不是固定週期；蟲鳴是一串串短促的顫音。
+  // 歷史層另外墊一層音樂：沿用本專案既有的配樂 outputs/Sealed Register.mp3（與「總督的算盤」同一首）。
+  const amb = { on: false, g: {}, master: null, next: {}, bed: null, bedVol: 0 };
+  const MIX = {
+    day: { room: 0.5 },
+    dusk: { wind: 0.5, water: 0.3, chime: 0.6, bed: 0.26 },
+    cepo: { waves: 1, wind: 0.25, drone: 0.2 },
+    truku: { water: 0.95, wind: 0.3, drone: 0.2 },
+    dafen: { wind: 0.9, drone: 0.35, chime: 0.5 },
+    cikasuan: { wind: 0.35, insects: 0.6, drone: 0.15 },
+  };
+  const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
+  function ambStart() {
+    if (amb.on) return;
+    let c;
+    try { c = ctx(); } catch (e) { return; }
+    amb.on = true;
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -20; comp.ratio.value = 3; comp.attack.value = 0.02; comp.release.value = 0.4;
+    comp.connect(c.destination);
+    amb.master = c.createGain(); amb.master.gain.value = 0; amb.master.connect(comp);
+    // 殘響：3.8 秒、立體聲、指數衰減的噪音當脈衝響應
+    const irLen = Math.floor(c.sampleRate * 3.8), ir = c.createBuffer(2, irLen, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 2.8); }
+    const conv = c.createConvolver(); conv.buffer = ir;
+    amb.conv = conv;
+    const wet = c.createGain(); wet.gain.value = 0.5; conv.connect(wet); wet.connect(amb.master);
+    // 立體聲噪音（左右聲道各自獨立，聽起來才有寬度）
+    const nLen = c.sampleRate * 6, buf = c.createBuffer(2, nLen, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); let last = 0; for (let i = 0; i < nLen; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = w * 0.6 + last * 14; } } // 白噪音混一點棕噪音，低頻比較厚
+    const bus = (name, send) => {
+      const g = c.createGain(); g.gain.value = 0; g.connect(amb.master);
+      if (send) { const sg = c.createGain(); sg.gain.value = send; g.connect(sg); sg.connect(conv); }
+      amb.g[name] = g;
+      return g;
+    };
+    const layer = (to, filters, vol) => {
+      const src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.playbackRate.value = rnd(0.7, 1.3); src.loopStart = rnd(0, 2);
+      let node = src; const fs = [];
+      filters.forEach(([type, freq, q]) => { const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q || 0.7; node.connect(f); node = f; fs.push(f); });
+      const g = c.createGain(); g.gain.value = vol; node.connect(g); g.connect(to);
+      src.start(0, rnd(0, 5));
+      return { g, f: fs[0], vol };
+    };
+    layer(bus('room'), [['lowpass', 150]], 0.06);
+    const wb = bus('wind', 0.2);
+    amb.windA = layer(wb, [['bandpass', 380, 0.6], ['lowpass', 1600]], 0.17);
+    amb.windB = layer(wb, [['bandpass', 950, 1.6]], 0.045);
+    const wt = bus('water', 0.15);
+    layer(wt, [['bandpass', 320, 0.5]], 0.07);
+    layer(wt, [['highpass', 1800], ['lowpass', 6000]], 0.022);
+    const wv = bus('waves', 0.25);
+    layer(wv, [['lowpass', 380]], 0.06);
+    amb.surge = layer(wv, [['lowpass', 500, 0.3]], 0.0001);
+    bus('insects', 0.1);
+    bus('chimeBus', 0.9);
+    const dr = bus('drone', 0.7), lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 420; lp.connect(dr);
+    [[55, 0], [55.3, 0], [82.4, 4], [110, -5], [164.8, 3], [165.4, -3]].forEach(([f, det]) => {
+      const o = c.createOscillator(), og = c.createGain(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det; og.gain.value = 0.02;
+      const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = rnd(0.02, 0.07); lg.gain.value = 0.012; l.connect(lg); lg.connect(og.gain); l.start();
+      o.connect(og); og.connect(lp); o.start();
+    });
+    try { amb.bed = new Audio('../outputs/Sealed%20Register.mp3'); amb.bed.loop = true; amb.bed.volume = 0; amb.bed.preload = 'none'; } catch (e) { amb.bed = null; }
+  }
+  const pan = (c, node, to) => { if (!c.createStereoPanner) return node.connect(to); const pn = c.createStereoPanner(); pn.pan.value = rnd(-0.8, 0.8); node.connect(pn); pn.connect(to); };
+  function ambEvents(t, mix) {
+    const c = ac, now = c.currentTime, due = (k, lo, hi) => { if (t < (amb.next[k] || 0)) return false; amb.next[k] = t + rnd(lo, hi); return true; };
+    if ((mix.wind || 0) > 0.05 && due('gust', 3, 7)) { // 陣風：音高與音量不規則飄移
+      const d = rnd(2.5, 6);
+      amb.windA.f.frequency.linearRampToValueAtTime(rnd(240, 760), now + d);
+      amb.windA.g.gain.linearRampToValueAtTime(amb.windA.vol * rnd(0.45, 1.5), now + d);
+      amb.windB.f.frequency.linearRampToValueAtTime(rnd(650, 1700), now + d);
+      amb.windB.g.gain.linearRampToValueAtTime(amb.windB.vol * rnd(0.1, 1.9), now + d);
+    }
+    if ((mix.water || 0) > 0.05) { // 溪水：每 0.4 秒排十幾顆水滴泛音
+      for (let i = 0; i < 14; i++) {
+        const t0 = now + rnd(0, 0.42), f = rnd(480, 2600), o = c.createOscillator(), g = c.createGain(), len = rnd(0.03, 0.09);
+        o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(f * rnd(1.15, 1.7), t0 + len);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(rnd(0.004, 0.014), t0 + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+        o.connect(g); pan(c, g, amb.g.water); o.start(t0); o.stop(t0 + len + 0.02);
+      }
+    }
+    if ((mix.waves || 0) > 0.05 && due('surge', 8, 13)) { // 海浪：湧上 → 碎開 → 退去
+      const up = rnd(2.2, 3.4), g = amb.surge.g.gain, f = amb.surge.f.frequency;
+      g.cancelScheduledValues(now); f.cancelScheduledValues(now);
+      g.setValueAtTime(0.0001, now); g.exponentialRampToValueAtTime(0.3, now + up); g.exponentialRampToValueAtTime(0.11, now + up + 1.6); g.exponentialRampToValueAtTime(0.0001, now + up + 6.5);
+      f.setValueAtTime(320, now); f.exponentialRampToValueAtTime(900, now + up); f.exponentialRampToValueAtTime(3600, now + up + 0.9); f.exponentialRampToValueAtTime(700, now + up + 6);
+    }
+    if ((mix.insects || 0) > 0.05 && due('chirp', 0.35, 1.5)) { // 蟲鳴：一串短促的顫音
+      const f = rnd(4100, 4900), n = 3 + Math.floor(Math.random() * 4), o = c.createOscillator(), g = c.createGain(), v = rnd(0.006, 0.016);
+      o.frequency.value = f; g.gain.setValueAtTime(0.0001, now);
+      for (let i = 0; i < n; i++) { const t0 = now + i * 0.048; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(v, t0 + 0.008); g.gain.linearRampToValueAtTime(0.0001, t0 + 0.03); }
+      o.connect(g); pan(c, g, amb.g.insects); o.start(now); o.stop(now + n * 0.048 + 0.05);
+    }
+    if ((mix.chime || 0) > 0.3 && due('chime', 6, 14)) { // 遠處的泛音，帶長殘響
+      const notes = [293.66, 349.23, 440, 523.25, 587.33], n = Math.random() > 0.6 ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const f = notes[Math.floor(Math.random() * notes.length)], t0 = now + i * rnd(0.5, 1.1), g = c.createGain();
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.022, t0 + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 5);
+        [1, 2.01, 3.02].forEach((m, k) => { const o = c.createOscillator(), og = c.createGain(); o.frequency.value = f * m; og.gain.value = [1, 0.22, 0.07][k]; o.connect(og); og.connect(g); o.start(t0); o.stop(t0 + 5.2); });
+        pan(c, g, amb.g.chimeBus);
+      }
+    }
+  }
+  // 實地錄音（vr/audio/，CC0）：走到需要的場景才載入；載好後取代同名的合成層，載不到就繼續用合成的。
+  const SAMPLES = { wind: 'audio/wind.mp3', water: 'audio/stream.mp3', waves: 'audio/waves.mp3', insects: 'audio/crickets.mp3' };
+  const smp = {};
+  function smpLoad(name) {
+    const c = ac, st = (smp[name] = { state: 'loading', g: null });
+    fetch(SAMPLES[name]).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then((ab) => new Promise((res, rej) => c.decodeAudioData(ab, res, rej)))
+      .then((src) => {
+        // 頭尾等功率交叉淡化 2.5 秒，接成沒有接點的循環；再把音量校正到同一個響度
+        const xf = Math.min(Math.floor(c.sampleRate * 2.5), Math.floor(src.length / 4)), len = src.length - xf;
+        const out = c.createBuffer(src.numberOfChannels, len, src.sampleRate);
+        let sum = 0;
+        for (let ch = 0; ch < src.numberOfChannels; ch++) {
+          const a = src.getChannelData(ch), o = out.getChannelData(ch);
+          for (let i = 0; i < len; i++) {
+            if (i < xf) { const th = (i / xf) * Math.PI / 2; o[i] = a[i] * Math.sin(th) + a[len + i] * Math.cos(th); } else o[i] = a[i];
+            sum += o[i] * o[i];
+          }
+        }
+        const rms = Math.sqrt(sum / (len * src.numberOfChannels)) || 0.01;
+        const node = c.createBufferSource(); node.buffer = out; node.loop = true;
+        const trim = c.createGain(); trim.gain.value = Math.min(10, 0.075 / rms);
+        st.g = c.createGain(); st.g.gain.value = 0;
+        node.connect(trim); trim.connect(st.g); st.g.connect(amb.master);
+        const sg = c.createGain(); sg.gain.value = 0.12; st.g.connect(sg); sg.connect(amb.conv);
+        node.start();
+        st.state = 'ready';
+      })
+      .catch(() => { st.state = 'failed'; });
+  }
+
+  function ambUpdate(t) {
+    if (!amb.on) return;
+    const now = ac.currentTime;
+    let mix = {};
+    if (SV.mode !== 'ar') {
+      if (SV.current === 'room') {
+        const f = SV.room.dusk || 0;
+        Object.keys(MIX.day).forEach((k) => { mix[k] = (mix[k] || 0) + MIX.day[k] * (1 - f); });
+        Object.keys(MIX.dusk).forEach((k) => { mix[k] = (mix[k] || 0) + MIX.dusk[k] * f; });
+      } else mix = MIX[SV.current] || {};
+    }
+    const synth = Object.assign({}, mix); // 合成層實際要出多少：有錄音可用的就讓給錄音
+    Object.keys(SAMPLES).forEach((k) => {
+      const want = mix[k] || 0, st = smp[k];
+      if (!st) { if (want > 0.02) smpLoad(k); return; }
+      if (st.state === 'ready') { st.g.gain.setTargetAtTime(want, now, 0.9); synth[k] = 0; }
+    });
+    ['room', 'wind', 'water', 'waves', 'insects', 'drone'].forEach((k) => amb.g[k].gain.setTargetAtTime(synth[k] || 0, now, 0.9));
+    amb.g.chimeBus.gain.setTargetAtTime(mix.chime ? 1 : 0, now, 0.9);
+    // 遊戲配樂或 AI 口述導覽在播時，環境音退到後面，墊底音樂停下
+    const busy = (SV.bgmPlaying && SV.bgmPlaying()) || (SV.guidePlaying && SV.guidePlaying());
+    amb.master.gain.setTargetAtTime(muted ? 0 : busy ? 0.3 : 0.9, now, 0.5);
+    if (!muted) ambEvents(t, synth);
+    if (amb.bed) {
+      const want = muted || busy ? 0 : mix.bed || 0;
+      amb.bedVol += Math.max(-0.035, Math.min(0.02, want - amb.bedVol));
+      amb.bed.volume = Math.max(0, Math.min(1, amb.bedVol));
+      if (amb.bedVol > 0.01 && amb.bed.paused) amb.bed.play().catch(() => {});
+      else if (amb.bedVol <= 0.01 && !amb.bed.paused) amb.bed.pause();
+    }
+  }
+
+  SV.ambState = () => (amb.on ? { state: ac.state, master: +amb.master.gain.value.toFixed(2), wind: +amb.g.wind.gain.value.toFixed(2), room: +amb.g.room.gain.value.toFixed(2), samples: Object.keys(smp).map((k) => k + ':' + smp[k].state + (smp[k].g ? '@' + smp[k].g.gain.value.toFixed(2) : '')).join(' '), bed: +amb.bedVol.toFixed(2), bedPlaying: !!amb.bed && !amb.bed.paused, waves: +amb.g.waves.gain.value.toFixed(2), drone: +amb.g.drone.gain.value.toFixed(2) } : null);
+
   SV.fxInit = function () {
     const head = new T.Vector3();
     let acc = 0;
@@ -139,6 +314,7 @@
       if (w) w.group.traverse((o) => { if (o.isPoints && o.userData.step) o.userData.step(dt, t); });
       // 走到某一站附近就算到過
       acc += dt;
+      if (acc > 0.4) ambUpdate(t);
       if (acc > 0.4 && SV.mode !== 'ar') {
         acc = 0;
         SV.headPos(head);
@@ -150,9 +326,13 @@
         });
       }
     });
+    // 瀏覽器規定要有使用者操作才能發聲：第一次點擊或按鍵時啟動環境音
+    const kick = () => { ambStart(); window.removeEventListener('pointerdown', kick, true); window.removeEventListener('keydown', kick, true); };
+    window.addEventListener('pointerdown', kick, true);
+    window.addEventListener('keydown', kick, true);
     const btn = document.getElementById('btnSnd');
     if (btn) {
-      const paint = () => { btn.textContent = muted ? '音效：關' : '音效：開'; };
+      const paint = () => { btn.textContent = muted ? '聲音：關' : '聲音：開'; };
       paint();
       btn.addEventListener('click', () => {
         muted = !muted;
