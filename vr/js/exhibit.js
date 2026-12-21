@@ -872,13 +872,14 @@
   function toggleAudio(track, btn) {
     if (audio && audio._path === track.path) { if (audio.paused) audio.play(); else audio.pause(); return; }
     stopAudio();
-    audio = new Audio(track.path);
+    const a = audio = new Audio(track.path);
     audio._path = track.path;
     const set = (on) => { btn.material.map = on ? btn.userData.pause : btn.userData.play; btn.material.needsUpdate = true; };
     audio.addEventListener('play', () => set(true));
     audio.addEventListener('pause', () => set(false));
     audio.addEventListener('ended', () => set(false));
-    audio.addEventListener('error', () => { set(false); SV.say('音訊無法載入，請確認 outputs/media 資料夾有一併放上'); });
+    // 離開展間時 stopAudio() 會清空 src，瀏覽器也會丟 error；那不是載入失敗，不提示
+    audio.addEventListener('error', () => { if (audio !== a) return; set(false); SV.say('音訊無法載入，請確認 outputs/media 資料夾有一併放上'); });
     audio.play().catch(() => SV.say('請再點一次播放'));
   }
 
