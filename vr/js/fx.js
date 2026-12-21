@@ -6,10 +6,18 @@
   const SV = window.SV, T = window.THREE;
 
   // ---------- 音效（WebAudio 合成） ----------
-  let ac = null, muted = false;
+  let ac = null, muted = false, sfxBus = null;
+  // 音量：音樂（歷史層配樂、遊戲配樂）與音效（環境音、操作音、遊戲的紙張與蓋章聲）分開調，預設各 70%
+  const vol = (SV.vol = { music: 0.7, sfx: 0.7 });
+  try { const v = JSON.parse(localStorage.getItem('sv_vol') || 'null'); if (v) { vol.music = Math.min(1, Math.max(0, +v.music)); vol.sfx = Math.min(1, Math.max(0, +v.sfx)); } } catch (e) { /* 用預設值 */ }
+  SV.volHooks = [];
+  function applyVol() {
+    if (sfxBus) sfxBus.gain.value = vol.sfx;
+    SV.volHooks.forEach((fn) => fn());
+  }
   try { muted = localStorage.getItem('sv_muted') === '1'; } catch (e) { /* 無痕模式可能取不到 */ }
   function ctx() {
-    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); sfxBus = ac.createGain(); sfxBus.gain.value = vol.sfx; sfxBus.connect(ac.destination); }
     if (ac.state === 'suspended') ac.resume();
     return ac;
   }
@@ -21,7 +29,7 @@
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.04, dur * 0.3));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(c.destination);
+    o.connect(g); g.connect(sfxBus);
     o.start(t); o.stop(t + dur + 0.05);
   }
   function sweep(t, f0, f1, dur, vol) {
@@ -32,7 +40,7 @@
     f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
     const g = c.createGain();
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f); f.connect(g); g.connect(c.destination);
+    src.connect(f); f.connect(g); g.connect(sfxBus);
     src.start(t); src.stop(t + dur + 0.05);
   }
   SV.sfx = function (name) {
@@ -128,7 +136,7 @@
 
   // ---------- 環境音與氛圍音（全部即時合成；不模擬任何族群的樂器或歌謠，只用自然聲與中性長音） ----------
   // 教室：很輕的空間底噪。歷史層：風、遠處溪水、低沉長音、偶爾一兩聲清亮的泛音。
-  // 展間各有聲景：大港口是海浪，太魯閣是溪谷水聲，大分是山風，七腳川是平原的風與蟲鳴。
+  // 展間各有聲景：大港口是海浪，太魯閣是峽谷的風，大分是山風，七腳川是平原的風與蟲鳴。
   // 做法：立體聲噪音源＋殘響（程式產生的脈衝響應）＋壓縮器，讓聲音有空間感；
   // 風是兩層、濾波頻率不規則飄移的陣風；溪水是低頻水流加上大量隨機的水滴泛音；
   // 海浪是一波一波湧上、碎開、退去的事件，不是固定週期；蟲鳴是一串串短促的顫音。
@@ -138,7 +146,7 @@
     day: { room: 0.5 },
     dusk: { wind: 0.5, water: 0.3, chime: 0.6, bed: 0.26 },
     cepo: { waves: 1, wind: 0.25, drone: 0.2 },
-    truku: { water: 0.95, wind: 0.3, drone: 0.2 },
+    truku: { wind: 1, drone: 0.28 }, // 峽谷的風：同一段山風錄音放慢、壓低，聽起來較深、較空
     dafen: { wind: 0.9, drone: 0.35, chime: 0.5 },
     cikasuan: { wind: 0.35, insects: 0.6, drone: 0.15 },
   };
@@ -152,6 +160,7 @@
     comp.threshold.value = -20; comp.ratio.value = 3; comp.attack.value = 0.02; comp.release.value = 0.4;
     comp.connect(c.destination);
     amb.master = c.createGain(); amb.master.gain.value = 0; amb.master.connect(comp);
+    SV.muted = () => muted;
     // 殘響：3.8 秒、立體聲、指數衰減的噪音當脈衝響應
     const irLen = Math.floor(c.sampleRate * 3.8), ir = c.createBuffer(2, irLen, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 2.8); }
@@ -257,6 +266,7 @@
         }
         const rms = Math.sqrt(sum / (len * src.numberOfChannels)) || 0.01;
         const node = c.createBufferSource(); node.buffer = out; node.loop = true;
+        st.node = node;
         const trim = c.createGain(); trim.gain.value = Math.min(10, 0.075 / rms);
         st.g = c.createGain(); st.g.gain.value = 0;
         node.connect(trim); trim.connect(st.g); st.g.connect(amb.master);
@@ -283,18 +293,19 @@
       const want = mix[k] || 0, st = smp[k];
       if (!st) { if (want > 0.02) smpLoad(k); return; }
       if (st.state === 'ready') { st.g.gain.setTargetAtTime(want, now, 0.9); synth[k] = 0; }
+      if (k === 'wind' && st.state === 'ready') st.node.playbackRate.setTargetAtTime(SV.current === 'truku' ? 0.76 : 1, now, 0.6);
     });
     ['room', 'wind', 'water', 'waves', 'insects', 'drone'].forEach((k) => amb.g[k].gain.setTargetAtTime(synth[k] || 0, now, 0.9));
     amb.g.chimeBus.gain.setTargetAtTime(mix.chime ? 1 : 0, now, 0.9);
     // 遊戲配樂或 AI 口述導覽在播時，環境音退到後面，墊底音樂停下
     const busy = (SV.bgmPlaying && SV.bgmPlaying()) || (SV.guidePlaying && SV.guidePlaying());
-    amb.master.gain.setTargetAtTime(muted ? 0 : busy ? 0.3 : 0.9, now, 0.5);
+    amb.master.gain.setTargetAtTime(muted ? 0 : (busy ? 0.3 : 0.9) * vol.sfx, now, 0.3);
     if (!muted) ambEvents(t, synth);
     if (amb.bed) {
       const want = muted || busy ? 0 : mix.bed || 0;
       amb.bedVol += Math.max(-0.035, Math.min(0.02, want - amb.bedVol));
-      amb.bed.volume = Math.max(0, Math.min(1, amb.bedVol));
-      if (amb.bedVol > 0.01 && amb.bed.paused) amb.bed.play().catch(() => {});
+      amb.bed.volume = Math.max(0, Math.min(1, amb.bedVol * vol.music));
+      if (amb.bedVol > 0.01 && vol.music > 0.01 && amb.bed.paused) amb.bed.play().catch(() => {});
       else if (amb.bedVol <= 0.01 && !amb.bed.paused) amb.bed.pause();
     }
   }
@@ -330,16 +341,34 @@
     const kick = () => { ambStart(); window.removeEventListener('pointerdown', kick, true); window.removeEventListener('keydown', kick, true); };
     window.addEventListener('pointerdown', kick, true);
     window.addEventListener('keydown', kick, true);
-    const btn = document.getElementById('btnSnd');
-    if (btn) {
-      const paint = () => { btn.textContent = muted ? '聲音：關' : '聲音：開'; };
+    // 聲音面板：音樂、音效各一條音量，另有全部靜音
+    const btn = document.getElementById('btnSnd'), panel = document.getElementById('sndPanel');
+    if (btn && panel) {
+      const mute = document.getElementById('sndMute'), rm = document.getElementById('volMusic'), rs = document.getElementById('volSfx');
+      const paint = () => {
+        btn.textContent = muted ? '聲音：關' : '聲音';
+        mute.textContent = muted ? '已靜音（點一下開啟）' : '全部靜音';
+        mute.classList.toggle('on', muted);
+        rm.value = Math.round(vol.music * 100); rs.value = Math.round(vol.sfx * 100);
+        document.getElementById('volMusicN').textContent = rm.value;
+        document.getElementById('volSfxN').textContent = rs.value;
+      };
       paint();
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', () => panel.classList.toggle('on'));
+      mute.addEventListener('click', () => {
         muted = !muted;
         try { localStorage.setItem('sv_muted', muted ? '1' : '0'); } catch (e) { /* 存不了就只在這次有效 */ }
-        paint();
+        paint(); applyVol();
         if (!muted) SV.sfx('select');
       });
+      const onRange = (key, el) => el.addEventListener('input', () => {
+        vol[key] = el.value / 100;
+        try { localStorage.setItem('sv_vol', JSON.stringify(vol)); } catch (e) { /* 存不了就只在這次有效 */ }
+        paint(); applyVol();
+      });
+      onRange('music', rm); onRange('sfx', rs);
+      rs.addEventListener('change', () => SV.sfx('select'));
+      document.getElementById('stage').addEventListener('pointerdown', () => panel.classList.remove('on'));
     }
   };
 })();

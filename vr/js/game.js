@@ -104,7 +104,9 @@
     if (actx.state === 'suspended') actx.resume();
     return actx;
   }
+  const V = () => (SV.vol ? SV.vol.sfx : 1);
   function noise(t, dur, vol, freq, type) {
+    vol *= V();
     const c = ctx(), len = Math.max(1, Math.floor(c.sampleRate * dur)), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
     const src = c.createBufferSource(); src.buffer = buf;
@@ -115,6 +117,7 @@
     src.start(t); src.stop(t + dur + 0.02);
   }
   function tone(t, freq, dur, vol, type) {
+    vol *= V();
     const c = ctx(), o = c.createOscillator(), g = c.createGain();
     o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
@@ -131,7 +134,8 @@
   SV.bgmPlaying = () => !!bgm && !bgm.paused;
   function music(on) {
     if (on && musicOn) {
-      if (!bgm) { bgm = new Audio('../outputs/Sealed%20Register.mp3'); bgm.loop = true; bgm.volume = 0.35; }
+      if (!bgm) { bgm = new Audio('../outputs/Sealed%20Register.mp3'); bgm.loop = true; SV.volHooks.push(() => { bgm.volume = 0.35 * SV.vol.music; }); }
+      bgm.volume = 0.35 * SV.vol.music;
       bgm.play().catch(() => {});
     } else if (bgm) bgm.pause();
   }
