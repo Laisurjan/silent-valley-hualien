@@ -908,6 +908,34 @@
       .gap(14).chips(e.focus);
     out.push({ side: 'L', cv: p.finish(), label: '名字的來歷' });
 
+    // 正史怎麼記：依原民會叢書整理的摘要（data/core_sources.json），每條附原書頁碼；全文連到官方網站
+    if (e.core) {
+      const secs = ['時間與地點', '起因', '經過', '結果與影響', '記載與記憶'];
+      const mk = (title, names, last) => {
+        const q = new SV.Panel(W, 'paper', acc), marks = [];
+        q.tag('正史怎麼記・原民會叢書').gap(4).title(title, 54)
+          .text('以下是本展依原書整理的摘要，不是原文；括號內是原書頁碼。加引號的詞是當時官方的用語。', 25, { color: q.t.mute }).rule();
+        names.forEach((n) => {
+          const its = e.core.items.filter((i) => i.section === n);
+          if (!its.length) return;
+          q.label(n);
+          its.forEach((i) => q.text(`${i.text}（${i.src === 'naer' ? '國教院教材 ' : ''}頁 ${i.page}）`, 30, { lh: 1.5, bar: 'rgba(43,37,32,0.22)', indent: 26 }).gap(10));
+          if (n === '時間與地點') (e.core.extra || []).forEach((x) => q.text(`${x.text}（頁 ${x.page}）`, 30, { lh: 1.5, bar: 'rgba(43,37,32,0.22)', indent: 26 }).gap(10));
+          q.gap(6);
+        });
+        if (last) {
+          q.rule().label('出處').text(`${e.core.title}，${e.core.author}著，原住民族委員會出版（${e.core.year}）。`, 25, { color: q.t.sub }).gap(8);
+          marks.push({ y: q.y, kind: 'link', item: { title: '原民會電子書城', path: e.core.alilin, label: '讀全文：原民會電子書城　↗' } });
+          q.gap(125);
+          marks.push({ y: q.y, kind: 'link', item: { title: '國教院補充教材', path: e.core.naer, label: '國教院補充教材（PDF）　↗' } });
+          q.gap(125);
+        }
+        out.push({ side: 'L', cv: q.finish(), label: '正史怎麼記：' + title, marks, u: q.u, pad: q.pad });
+      };
+      mk('事件怎麼發生', secs.slice(0, 3), false);
+      mk('後來，以及兩種記法', secs.slice(3), true);
+    }
+
     if (e.draft) {
       p = new SV.Panel(W, 'paper', AI_RED);
       p.tag('第一幕・AI 初稿（未經審查）').gap(4).title(e.draft.title, 58)
@@ -1057,7 +1085,8 @@
     // 兩側面板
     const RAD = 4.1, list = chamberPanels(e), risers = [];
     const place = (items, sign) => items.forEach((it, i) => {
-      const th = sign * ((40 + i * 32) * PI) / 180;
+      const many = items.length > 4; // 面板多的一側排密一點，免得最後一塊擋到回教室的門
+      const th = sign * (((many ? 34 : 40) + i * (many ? 27 : 32)) * PI) / 180;
       let w = 1.8, h = (w * it.cv.height) / it.cv.width;
       if (h > 3.0) { w *= 3.0 / h; h = 3.0; }
       const pg = new T.Group();
@@ -1074,16 +1103,16 @@
       pg.add(sh);
       (it.marks || []).forEach((mk) => {
         const k = w / it.cv.width;
-        const isA = mk.kind === 'audio';
-        const play = SV.tex(pill(isA ? '▶　播放導聆' : '另開分頁看影片　↗', isA ? e.color.light : '#3A3530'));
-        const b = new T.Mesh(new T.PlaneGeometry(0.62, 0.129), basic({ map: play, transparent: true }));
+        const isA = mk.kind === 'audio', isL = mk.kind === 'link', bw = isL ? 0.84 : 0.62;
+        const play = SV.tex(pill(isA ? '▶　播放導聆' : mk.item.label || '另開分頁看影片　↗', isA ? e.color.light : '#3A3530', null, isL ? 50 : 56));
+        const b = new T.Mesh(new T.PlaneGeometry(bw, bw * 0.208), basic({ map: play, transparent: true }));
         b.userData.play = play;
         if (isA) b.userData.pause = SV.tex(pill('❚❚　暫停', '#2B2520'));
-        b.position.set(-w / 2 + it.pad * k + 0.31, h / 2 - (mk.y + (isA ? 70 : 60) * it.u) * k, 0.012);
-        SV.hot(b, isA ? `播放：${mk.item.title}` : `影片：${mk.item.title}`, () => {
+        b.position.set(-w / 2 + it.pad * k + bw / 2, h / 2 - (mk.y + (isA ? 70 : 60) * it.u) * k, 0.012);
+        SV.hot(b, isA ? `播放：${mk.item.title}` : isL ? `另開分頁：${mk.item.title}` : `影片：${mk.item.title}`, () => {
           if (isA) toggleAudio(mk.item, b);
           else if (SV.mode === 'screen') window.open(mk.item.path, '_blank', 'noopener');
-          else SV.say('影片請在一般瀏覽模式開啟');
+          else SV.say(isL ? '連結請在一般瀏覽模式開啟' : '影片請在一般瀏覽模式開啟');
         });
         pg.add(b);
       });

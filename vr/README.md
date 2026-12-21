@@ -51,6 +51,7 @@ python scripts/generate_vr.py
 ```
 
 - 學生文字、四事件內容：來源是 `data/0604_exhibit_data.json` 與 `scripts/generate_0604_exhibit.py`
+- 各展間「正史怎麼記」面板：來源是 `data/core_sources.json`（依原民會叢書整理的摘要，每條附原書頁碼與一小段原文引句）。改過之後先跑 `python scripts/verify_core_sources.py`，它會打開 `pdf/` 裡的原書比對引句是否在該頁（原書不入 repo）。原書不整本轉載，面板只放摘要與官方連結
 - 遊戲牌面：來源是 `outputs/governor_game.html`（產生器用 node 直接擷取，不另存副本）
 - 新增或修改展場文字後也要重跑，字型子集才會包含新字。字型來源檔 `vendor/_src/NotoSerifTC.ttf` 不入 repo，缺檔時產生器會沿用既有 `font.css`
 - 影音不複製，直接引用 `../outputs/media/notebooklm/` 與 `../outputs/Sealed Register.mp3`
