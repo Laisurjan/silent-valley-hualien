@@ -51,6 +51,16 @@ NotebookLM 匯出（C:\Users\godof\Downloads\0604\…，外部目錄）──▶
 - 四事件固定 id：`cepo`（大港口 1877）、`truku`（太魯閣 1896-1914）、`dafen`（大分 1914-1933）、`cikasuan`（七腳川 1908）。展覽頁標題依審查會 14:0 決議採雙名並列（如「大港口事件／O lalood i Cepo'」）。四色事件配色與深淺雙模式的權威定義在 `assets/styles/design_tokens.css`；視覺樣板以根目錄 `style_dark.html`（網頁用）、`style_light.html`（出版用）為準，文字描述與樣板衝突時以樣板 HTML 為準。
 - `scripts/_utils.py` 的 `mask_name()` / `with_masked_names()`：地圖／成果頁這類「吃 class_data.json」的產生器靠它屏蔽姓名（王小明→王O明）；展覽頁因資料是寫死常數，直接以班級＋座號＋姓O名代號手動屏蔽。
 
+## 虛實展間（vr/）
+
+403「敘原基地」的 3D 展間（three.js＋WebXR，網頁／VR／AR 共用一頁），細節見 `vr/README.md`。
+
+- `vr/data.js`、`vr/font.css` 是 `python scripts/generate_vr.py` 的產出，不要直接改；`vr/index.html`、`vr/js/*.js` 是手寫檔。
+- 內容不另存副本：學生文字讀 `data/0604_exhibit_data.json`，遊戲牌庫由 `scripts/_extract_game.js`（node）直接從 `outputs/governor_game.html` 擷取。改了展覽資料或牌面，要重跑 `generate_vr.py`。
+- 新增展場文字後也要重跑，字型子集才含新字（字型來源 `vr/vendor/_src/` 不入 repo）。
+- 教室尺寸依工程預算書，牆面與桌子配置依 115 年 12 月 21 日現場照片（目測，非測量值）。牆面只重現現場已有的樣子，織帶與菱形紋只畫大意，不另創圖騰。
+- 驗證：`node --check vr/js/*.js`、本機 `python -m http.server` 用 Chrome 看、主控台 `SV.gameSelfTest(3000)`。VR 頭盔與 AR 尚未實機測試。
+
 ## 不可違反的限制
 
 1. **所有 HTML 單檔可直接開啟**：不新增 build 流程、不引外部 CDN／字型（教室可能斷網）。

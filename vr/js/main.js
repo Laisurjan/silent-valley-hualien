@@ -1,0 +1,619 @@
+/* 縱谷無言・虛實展間 — 引擎：繪製、移動、點選、VR／AR
+ * 同一套場景三種看法：
+ *   螢幕（滑鼠、鍵盤、觸控）→ 拖曳環顧、點地板走過去、點展件靠近
+ *   VR（WebXR immersive-vr）→ 控制器或手勢射線點選、搖桿移動與轉向
+ *   AR（WebXR immersive-ar）→ 把縱谷地圖放在眼前的真實空間裡
+ */
+(function () {
+  'use strict';
+  const SV = window.SV, T = window.THREE;
+  const D = (SV.D = window.SV_DATA);
+  const $ = (id) => document.getElementById(id);
+
+  const EYE = 1.6;
+  const PAPER = 0xf1e9d9;
+  let renderer, scene, camera, rig, fadeMesh, reticle, tipMesh;
+  const worlds = (SV.worlds = {});
+  SV.current = 'room';
+  SV.mode = 'screen';
+  const st = (SV.st = { yaw: 0, pitch: 0, zoom: 1, fovMul: 1, baseFov: 68, busy: false, xrFloor: true });
+
+  // ---------- 小工具 ----------
+  const tweens = [];
+  const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+  SV.tween = function (dur, step, done) {
+    const tw = { t: 0, dur: Math.max(0.001, dur), step, done };
+    tweens.push(tw);
+    return tw;
+  };
+  const updaters = [];
+  SV.onUpdate = (fn) => updaters.push(fn);
+  SV.smooth = (a, b, v) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+
+  let sayTimer = 0;
+  SV.say = function (text, ms) {
+    const el = $('say');
+    el.textContent = text;
+    el.classList.add('on');
+    clearTimeout(sayTimer);
+    sayTimer = setTimeout(() => el.classList.remove('on'), ms || 2600);
+  };
+
+  SV.hot = function (obj, label, onSelect) {
+    obj.userData.hot = { label, onSelect };
+    return obj;
+  };
+
+  const _v = new T.Vector3(), _v2 = new T.Vector3();
+  SV.headPos = (out) => camera.getWorldPosition(out || new T.Vector3());
+  SV.headYaw = function () {
+    camera.getWorldDirection(_v);
+    return Math.atan2(-_v.x, -_v.z);
+  };
+  SV.yawTo = (fx, fz, tx, tz) => Math.atan2(-(tx - fx), -(tz - fz));
+
+  // ---------- 淡入淡出（螢幕與頭盔共用：包住鏡頭的小球） ----------
+  SV.fade = function (to, ms, color) {
+    return new Promise((res) => {
+      if (color != null) fadeMesh.material.color.setHex(color);
+      const from = fadeMesh.material.opacity;
+      fadeMesh.visible = true;
+      SV.tween(ms / 1000, (k) => { fadeMesh.material.opacity = from + (to - from) * k; }, () => {
+        fadeMesh.visible = to > 0.001;
+        res();
+      });
+    });
+  };
+
+  // ---------- 視角 ----------
+  function placeHeadXR(x, z, yaw) {
+    if (yaw != null) rig.rotation.y += yaw - SV.headYaw();
+    rig.updateMatrixWorld(true);
+    SV.headPos(_v);
+    rig.position.x += x - _v.x;
+    rig.position.z += z - _v.z;
+    rig.updateMatrixWorld(true);
+  }
+  function setView(v) {
+    if (SV.mode === 'screen') {
+      rig.position.set(v.x, 0, v.z);
+      if (v.yaw != null) st.yaw = v.yaw;
+      st.pitch = v.pitch || 0;
+    } else placeHeadXR(v.x, v.z, v.yaw);
+  }
+  let moveTw = null;
+  SV.goto = function (v, dur) {
+    if (st.busy) return;
+    if (moveTw) { moveTw.t = moveTw.dur = 1e9; moveTw.step = () => {}; moveTw.done = null; moveTw = null; }
+    if (SV.mode !== 'screen') {
+      SV.fade(1, 110, 0x000000).then(() => { placeHeadXR(v.x, v.z, v.yaw); return SV.fade(0, 220); });
+      return;
+    }
+    const p0 = rig.position.clone(), y0 = st.yaw, t0 = st.pitch;
+    let dy = v.yaw == null ? 0 : v.yaw - y0;
+    dy = ((((dy + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+    const tp = v.pitch == null ? t0 : v.pitch;
+    const dist = Math.hypot(v.x - p0.x, v.z - p0.z);
+    const d = dur || Math.min(1.9, 0.55 + dist * 0.2 + Math.abs(dy) * 0.22);
+    moveTw = SV.tween(d, (k) => {
+      rig.position.x = p0.x + (v.x - p0.x) * k;
+      rig.position.z = p0.z + (v.z - p0.z) * k;
+      st.yaw = y0 + dy * k;
+      st.pitch = t0 + (tp - t0) * k;
+      if (dist > 0.7) camera.position.y = EYE + Math.sin(k * Math.PI * Math.max(2, Math.round(dist * 1.5))) * 0.014; // 走路的輕微起伏
+    }, () => { moveTw = null; camera.position.y = EYE; });
+  };
+
+  SV.enterWorld = function (id, view, color) {
+    if (st.busy) return Promise.resolve();
+    st.busy = true;
+    const col = color == null ? PAPER : color;
+    SV.sfx('whoosh');
+    return SV.fade(1, 430, col)
+      .then(() => {
+        const from = worlds[SV.current];
+        from.group.visible = false;
+        if (from.onLeave) from.onLeave();
+        if (!worlds[id]) SV.makeWorld(id);
+        const w = worlds[id];
+        w.group.visible = true;
+        scene.background = w.bg;
+        SV.current = id;
+        setView(view || w.spawn);
+        if (w.onEnter) w.onEnter();
+        markNav();
+        if (SV.quest) SV.quest.visit(id);
+        if (SV.mode === 'screen') SV.tween(1.25, (k) => SV.setFovMul(1.32 - 0.32 * k));
+        return SV.fade(0, 650, col);
+      })
+      .then(() => { st.busy = false; });
+  };
+
+  SV.gotoStop = function (s) {
+    if (SV.mode === 'ar') return;
+    navActive = s.id;
+    if (s.world !== SV.current) SV.enterWorld(s.world, s.view).then(markNav);
+    else if (s.view) SV.goto(s.view);
+    markNav();
+    if (s.say) SV.say(s.say, 4200);
+  };
+
+  // ---------- 點選 ----------
+  const ray = new T.Raycaster();
+  ray.far = 40;
+  function deepVisible(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
+  function pick() {
+    const list = SV.mode === 'ar' ? SV.ar.pick : worlds[SV.current].pick;
+    const hits = ray.intersectObjects(list, true);
+    for (let i = 0; i < hits.length; i++) {
+      const h = hits[i];
+      if (!deepVisible(h.object)) continue;
+      let o = h.object;
+      while (o) {
+        if (o.userData.hot) return { type: 'hot', hot: o.userData.hot, obj: o, point: h.point, dist: h.distance };
+        o = o.parent;
+      }
+      if (h.object.userData.floor) return { type: 'floor', point: h.point, dist: h.distance };
+      return { type: 'block', point: h.point, dist: h.distance };
+    }
+    return null;
+  }
+  function act(hit) {
+    if (!hit || st.busy) return;
+    if (hit.type === 'hot') { SV.sfx('select'); hit.hot.onSelect(hit); }
+    else if (hit.type === 'floor' && SV.mode !== 'ar') {
+      const w = worlds[SV.current], p = { x: hit.point.x, z: hit.point.z };
+      SV.headPos(_v);
+      if (!w.clamp(p, _v)) return SV.say('這裡有桌椅，請點空的地板');
+      SV.sfx('tap');
+      SV.ripple(hit.point);
+      SV.goto({ x: p.x, z: p.z });
+    }
+  }
+
+  let hoverHot = null;
+  function setHover(hot) {
+    if (hot === hoverHot) return;
+    if (hoverHot && hoverHot.onHover) hoverHot.onHover(false);
+    if (hoverHot) SV.fxHover(hoverHot, false);
+    hoverHot = hot;
+    if (hot && hot.onHover) hot.onHover(true);
+    if (hot) SV.fxHover(hot, true);
+  }
+
+  function showReticle(hit) {
+    if (hit && hit.type === 'floor' && SV.mode !== 'ar') {
+      reticle.visible = true;
+      reticle.position.set(hit.point.x, hit.point.y + 0.012, hit.point.z);
+    } else reticle.visible = false;
+  }
+
+  // 頭盔裡的提示牌（螢幕模式用 DOM 字幕比較清楚）
+  let tipText = '';
+  function showTip3D(hit) {
+    const text = hit && hit.type === 'hot' ? hit.hot.label : '';
+    if (!text) { tipMesh.visible = false; tipText = ''; return; }
+    if (text !== tipText) {
+      tipText = text;
+      const c = SV.canvas(1024, 128), x = c.getContext('2d');
+      x.font = SV.font(54, 700);
+      const w = Math.min(1000, x.measureText(text).width + 90);
+      SV.roundRect(x, (1024 - w) / 2, 8, w, 112, 56);
+      x.fillStyle = 'rgba(14,11,8,0.9)'; x.fill();
+      x.strokeStyle = '#E8C56B'; x.lineWidth = 4; x.stroke();
+      x.fillStyle = '#F5F1EA'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(text, 512, 66, 920);
+      if (tipMesh.material.map) tipMesh.material.map.dispose();
+      tipMesh.material.map = SV.tex(c);
+      tipMesh.material.needsUpdate = true;
+    }
+    SV.headPos(_v);
+    tipMesh.position.copy(hit.point).lerp(_v, 0.12);
+    tipMesh.position.y += 0.1 + hit.dist * 0.035;
+    const s = Math.max(0.5, hit.dist * 0.42);
+    tipMesh.scale.set(s, s, s);
+    tipMesh.lookAt(_v);
+    tipMesh.visible = true;
+  }
+
+  // ---------- 螢幕輸入 ----------
+  const keys = {};
+  function bindScreenInput(el) {
+    const pts = new Map();
+    let moved = 0, downAt = 0, pinch0 = 0, zoom0 = 1, lastHover = 0;
+    const ndc = new T.Vector2();
+    const castAt = (ev) => {
+      const r = el.getBoundingClientRect();
+      ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      return pick();
+    };
+    el.addEventListener('pointerdown', (ev) => {
+      if (SV.mode !== 'screen') return;
+      el.setPointerCapture(ev.pointerId);
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (pts.size === 1) { moved = 0; downAt = performance.now(); }
+      if (pts.size === 2) {
+        const a = [...pts.values()];
+        pinch0 = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+        zoom0 = st.zoom;
+        moved = 99;
+      }
+    });
+    el.addEventListener('pointermove', (ev) => {
+      if (SV.mode !== 'screen') return;
+      const p = pts.get(ev.pointerId);
+      if (!p) {
+        if (ev.pointerType === 'mouse' && performance.now() - lastHover > 60) {
+          lastHover = performance.now();
+          const hit = castAt(ev);
+          el.style.cursor = hit && hit.type === 'hot' ? 'pointer' : hit && hit.type === 'floor' ? 'crosshair' : 'grab';
+          showReticle(hit);
+          setHover(hit && hit.type === 'hot' ? hit.hot : null);
+          $('tip').textContent = hit && hit.type === 'hot' ? hit.hot.label : '';
+          $('tip').classList.toggle('on', !!(hit && hit.type === 'hot'));
+        }
+        return;
+      }
+      const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
+      p.x = ev.clientX; p.y = ev.clientY;
+      if (pts.size === 2) {
+        const a = [...pts.values()];
+        const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+        if (pinch0 > 0) setZoom(zoom0 * (d / pinch0));
+        return;
+      }
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (st.busy) return;
+      const sens = ((camera.fov * Math.PI) / 180 / el.clientHeight) * 1.15;
+      st.yaw += dx * sens;
+      st.pitch = Math.max(-1.25, Math.min(1.25, st.pitch + dy * sens));
+    });
+    const up = (ev) => {
+      if (!pts.has(ev.pointerId)) return;
+      pts.delete(ev.pointerId);
+      if (SV.mode !== 'screen') return;
+      if (pts.size === 0 && moved < 9 && performance.now() - downAt < 600 && ev.type === 'pointerup') act(castAt(ev));
+    };
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', (ev) => { ev.preventDefault(); setZoom(st.zoom * (ev.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+    // iOS：擋掉系統的整頁縮放與捲動
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault(), { passive: false }));
+    el.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+      keys[e.code] = true;
+      if (e.code === 'Escape') { $('help').classList.remove('on'); if (SV.closeCard) SV.closeCard(); }
+      if (/^Arrow|Space/.test(e.code)) e.preventDefault();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+    window.addEventListener('blur', () => { Object.keys(keys).forEach((k) => (keys[k] = false)); });
+  }
+  function setZoom(z) {
+    st.zoom = Math.max(1, Math.min(3, z));
+    camera.fov = (st.baseFov / st.zoom) * st.fovMul;
+    camera.updateProjectionMatrix();
+  }
+  SV.setFovMul = function (m) { // 轉場時短暫拉寬視角，做出衝入的速度感
+    st.fovMul = m;
+    camera.fov = Math.min(140, (st.baseFov / st.zoom) * m);
+    camera.updateProjectionMatrix();
+  };
+  function tryMove(dx, dz) {
+    const w = worlds[SV.current];
+    SV.headPos(_v);
+    const from = { x: _v.x, z: _v.z };
+    const tries = [{ x: from.x + dx, z: from.z + dz }, { x: from.x + dx, z: from.z }, { x: from.x, z: from.z + dz }];
+    for (const p of tries) {
+      if (w.clamp(p, from)) {
+        rig.position.x += p.x - from.x;
+        rig.position.z += p.z - from.z;
+        return;
+      }
+    }
+  }
+  function keyboardMove(dt) {
+    if (SV.mode !== 'screen' || st.busy || moveTw) return;
+    const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    const s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    const turn = (keys.KeyQ || keys.ArrowLeft ? 1 : 0) - (keys.KeyE || keys.ArrowRight ? 1 : 0);
+    if (turn) st.yaw += turn * dt * 1.6;
+    if (!f && !s) return;
+    const sp = (keys.ShiftLeft || keys.ShiftRight ? 4 : 2.1) * dt;
+    const sin = Math.sin(st.yaw), cos = Math.cos(st.yaw);
+    tryMove((-sin * f + cos * s) * sp, (-cos * f - sin * s) * sp);
+  }
+
+  // ---------- VR／AR ----------
+  const ctrls = [];
+  let snapLatch = false;
+  function setupXR() {
+    for (let i = 0; i < 2; i++) {
+      const c = renderer.xr.getController(i);
+      const geo = new T.BufferGeometry().setFromPoints([new T.Vector3(0, 0, 0), new T.Vector3(0, 0, -1)]);
+      const line = new T.Line(geo, new T.LineBasicMaterial({ color: 0xe8c56b, transparent: true, opacity: 0.85, toneMapped: false }));
+      line.scale.z = 4;
+      line.visible = false;
+      c.add(line);
+      const nub = new T.Mesh(new T.SphereGeometry(0.012, 10, 8), new T.MeshBasicMaterial({ color: 0xf5f1ea, toneMapped: false }));
+      nub.visible = false;
+      c.add(nub);
+      c.userData.line = line;
+      c.userData.nub = nub;
+      c.addEventListener('connected', (e) => {
+        c.userData.src = e.data;
+        const tracked = e.data.targetRayMode === 'tracked-pointer';
+        line.visible = nub.visible = tracked;
+      });
+      c.addEventListener('disconnected', () => { c.userData.src = null; line.visible = nub.visible = false; });
+      c.addEventListener('select', () => {
+        castFrom(c);
+        act(pick());
+      });
+      rig.add(c);
+      ctrls.push(c);
+    }
+    renderer.xr.addEventListener('sessionstart', () => {
+      document.body.classList.add('xr');
+      if (SV.room.sun) SV.room.sun.castShadow = false; // 頭盔上省下陰影的運算
+      rig.position.y = st.xrFloor ? 0 : EYE;
+      $('tip').classList.remove('on');
+      if (SV.mode === 'ar') {
+        worlds[SV.current].group.visible = false;
+        scene.background = null;
+        rig.position.set(0, st.xrFloor ? 0 : EYE, 0);
+        rig.rotation.y = 0;
+        SV.ar.begin();
+      }
+    });
+    renderer.xr.addEventListener('sessionend', () => {
+      document.body.classList.remove('xr', 'ar');
+      if (SV.room.sun) SV.room.sun.castShadow = true;
+      if (SV.mode === 'ar') {
+        SV.ar.end();
+        const w = worlds[SV.current];
+        w.group.visible = true;
+        scene.background = w.bg;
+        SV.mode = 'screen';
+        setView(w.spawn);
+      } else {
+        SV.headPos(_v);
+        const yaw = SV.headYaw();
+        SV.mode = 'screen';
+        rig.position.set(_v.x, 0, _v.z);
+        st.yaw = yaw;
+        st.pitch = 0;
+      }
+      rig.position.y = 0;
+      camera.position.set(0, EYE, 0);
+      reticle.visible = tipMesh.visible = false;
+      onResize();
+    });
+  }
+  function castFrom(c) {
+    c.updateMatrixWorld(true);
+    _v.setFromMatrixPosition(c.matrixWorld);
+    _v2.set(0, 0, -1).transformDirection(c.matrixWorld);
+    ray.set(_v, _v2);
+  }
+  async function startXR(kind) {
+    if (!navigator.xr || renderer.xr.isPresenting) return;
+    try {
+      const init = kind === 'ar'
+        ? { optionalFeatures: ['local-floor', 'dom-overlay'], domOverlay: { root: $('arui') } }
+        : { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] };
+      const session = await navigator.xr.requestSession(kind === 'ar' ? 'immersive-ar' : 'immersive-vr', init);
+      st.xrFloor = true;
+      try { await session.requestReferenceSpace('local-floor'); } catch (e) { st.xrFloor = false; }
+      renderer.xr.setReferenceSpaceType(st.xrFloor ? 'local-floor' : 'local');
+      SV.mode = kind;
+      if (kind === 'ar') document.body.classList.add('ar');
+      $('intro').classList.add('off');
+      st.yaw = rig.rotation.y;
+      await renderer.xr.setSession(session);
+    } catch (e) {
+      console.warn(e);
+      SV.mode = 'screen';
+      document.body.classList.remove('ar');
+      SV.say('這個裝置或瀏覽器無法啟動' + (kind === 'ar' ? ' AR' : ' VR') + '，可改用一般瀏覽');
+    }
+  }
+  function xrFrame(dt) {
+    let best = null;
+    ctrls.forEach((c) => {
+      const src = c.userData.src;
+      if (!src || src.targetRayMode !== 'tracked-pointer') return;
+      castFrom(c);
+      const hit = pick();
+      c.userData.line.scale.z = hit ? hit.dist : 4;
+      c.userData.nub.position.z = hit ? -hit.dist : -4;
+      if (hit && (!best || (hit.type === 'hot' && best.type !== 'hot'))) best = hit;
+    });
+    showReticle(best);
+    showTip3D(best);
+    setHover(best && best.type === 'hot' ? best.hot : null);
+    if (SV.mode !== 'vr' || st.busy) return;
+    // 搖桿：左手移動、右手每次轉 30 度
+    const session = renderer.xr.getSession();
+    if (!session) return;
+    let mx = 0, mz = 0, turn = 0;
+    for (const src of session.inputSources) {
+      const gp = src.gamepad;
+      if (!gp || gp.axes.length < 2) continue;
+      const ax = gp.axes.length >= 4 ? gp.axes[2] : gp.axes[0];
+      const ay = gp.axes.length >= 4 ? gp.axes[3] : gp.axes[1];
+      if (src.handedness === 'right') turn = ax;
+      else { mx = ax; mz = ay; }
+    }
+    if (Math.abs(mx) > 0.2 || Math.abs(mz) > 0.2) {
+      const yaw = SV.headYaw(), sin = Math.sin(yaw), cos = Math.cos(yaw), sp = 1.7 * dt;
+      tryMove((sin * mz + cos * mx) * sp, (cos * mz - sin * mx) * sp);
+    }
+    if (Math.abs(turn) > 0.7 && !snapLatch) {
+      snapLatch = true;
+      SV.headPos(_v);
+      placeHeadXR(_v.x, _v.z, SV.headYaw() - Math.sign(turn) * (Math.PI / 6));
+    } else if (Math.abs(turn) < 0.3) snapLatch = false;
+  }
+
+  // ---------- 介面 ----------
+  let navActive = 'entry';
+  function buildNav() {
+    const nav = $('nav');
+    SV.stops.forEach((s) => {
+      const b = document.createElement('button');
+      b.className = 'chip';
+      b.dataset.id = s.id;
+      b.textContent = s.label;
+      if (s.color) b.style.setProperty('--c', s.color);
+      b.addEventListener('click', () => SV.gotoStop(s));
+      nav.appendChild(b);
+    });
+    markNav();
+  }
+  function markNav() {
+    document.querySelectorAll('#nav .chip').forEach((b) => {
+      const on = b.dataset.id === navActive || (SV.current !== 'room' && b.dataset.id === SV.current);
+      b.classList.toggle('on', on);
+      if (on && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+    });
+    $('where').textContent = worlds[SV.current] && worlds[SV.current].title ? worlds[SV.current].title : '';
+    document.body.classList.toggle('paper', SV.current !== 'room');
+  }
+  function onResize() {
+    if (renderer.xr.isPresenting) return;
+    const el = $('stage'), w = el.clientWidth, h = el.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    st.baseFov = w / h < 0.8 ? 86 : w / h < 1.2 ? 76 : 66;
+    camera.fov = (st.baseFov / st.zoom) * st.fovMul;
+    camera.updateProjectionMatrix();
+  }
+
+  // ---------- 啟動 ----------
+  async function boot() {
+    const fontReady = document.fonts && document.fonts.load
+      ? Promise.all([document.fonts.load('700 30px "SV Serif"', '縱谷無言'), document.fonts.load('900 30px "SV Serif"', '縱谷無言')])
+      : Promise.resolve();
+    await Promise.race([fontReady, new Promise((r) => setTimeout(r, 3500))]).catch(() => {});
+    SV.imgs = await SV.loadImages(D.img);
+    SV.setStance(D.stance);
+
+    renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = T.SRGBColorSpace;
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.xr.enabled = true;
+    SV.maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    SV.renderer = renderer;
+    $('stage').appendChild(renderer.domElement);
+
+    scene = SV.scene = new T.Scene();
+    const pm = new T.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(new T.RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.5;
+    scene.fog = new T.FogExp2(0x0a1018, 0); // 密度由歷史層控制（戰場迷霧）
+    pm.dispose();
+
+    camera = SV.camera = new T.PerspectiveCamera(66, 1, 0.05, 90);
+    camera.rotation.order = 'YXZ';
+    camera.position.set(0, EYE, 0);
+    rig = SV.rig = new T.Group();
+    rig.add(camera);
+    scene.add(rig);
+
+    fadeMesh = new T.Mesh(
+      new T.SphereGeometry(0.25, 20, 14),
+      new T.MeshBasicMaterial({ color: 0x0e0b08, side: T.BackSide, transparent: true, opacity: 1, depthTest: false, depthWrite: false, toneMapped: false, fog: false })
+    );
+    fadeMesh.renderOrder = 9999;
+    camera.add(fadeMesh);
+
+    reticle = new T.Mesh(new T.RingGeometry(0.15, 0.2, 40), new T.MeshBasicMaterial({ color: 0xe8c56b, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
+    reticle.rotation.x = -Math.PI / 2;
+    reticle.visible = false;
+    scene.add(reticle);
+    tipMesh = new T.Mesh(new T.PlaneGeometry(1, 0.125), new T.MeshBasicMaterial({ transparent: true, depthTest: false, toneMapped: false }));
+    tipMesh.renderOrder = 9000;
+    tipMesh.visible = false;
+    scene.add(tipMesh);
+
+    const room = SV.buildRoom();
+    room.bg = new T.Color(0x4a6078); // 峽谷環景上緣外的天色
+    room.title = '403 教室・敘原基地';
+    worlds.room = room;
+    scene.add(room.group);
+    scene.background = room.bg;
+    SV.buildExhibits();
+    setView(room.spawn);
+
+    bindScreenInput(renderer.domElement);
+    setupXR();
+    onResize();
+    if (SV.buildGame) SV.buildGame();
+    buildNav();
+    SV.fxInit();
+    SV.quest.visit('entry');
+    window.addEventListener('resize', onResize);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
+
+    // 按鈕
+    $('start').addEventListener('click', () => $('intro').classList.add('off'));
+    $('btnHelp').addEventListener('click', () => $('help').classList.toggle('on'));
+    $('help').addEventListener('click', () => $('help').classList.remove('on'));
+    $('btnFS').addEventListener('click', () => {
+      const d = document, el = d.documentElement;
+      if (d.fullscreenElement) d.exitFullscreen();
+      else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    });
+    if (!document.documentElement.requestFullscreen) $('btnFS').style.display = 'none';
+    $('arExit').addEventListener('click', () => { const s = renderer.xr.getSession(); if (s) s.end(); });
+    const xrBtn = (kind, ids) => {
+      if (!navigator.xr || !navigator.xr.isSessionSupported) return;
+      navigator.xr.isSessionSupported(kind === 'ar' ? 'immersive-ar' : 'immersive-vr').then((ok) => {
+        if (!ok) return;
+        ids.forEach((id) => { $(id).hidden = false; $(id).addEventListener('click', () => startXR(kind)); });
+        $('xrnote').hidden = true;
+      }).catch(() => {});
+    };
+    xrBtn('vr', ['btnVR', 'introVR']);
+    xrBtn('ar', ['btnAR', 'introAR']);
+
+    let last = performance.now();
+    renderer.setAnimationLoop((now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      for (let i = tweens.length - 1; i >= 0; i--) {
+        const tw = tweens[i];
+        tw.t += dt;
+        const k = Math.min(1, tw.t / tw.dur);
+        tw.step(ease(k), k);
+        if (k >= 1) { tweens.splice(i, 1); if (tw.done) tw.done(); }
+      }
+      if (SV.mode === 'screen') {
+        keyboardMove(dt);
+        rig.rotation.y = st.yaw;
+        camera.rotation.set(st.pitch, 0, 0);
+      } else xrFrame(dt);
+      const t = now / 1000;
+      for (let i = 0; i < updaters.length; i++) updaters[i](dt, t);
+      renderer.render(scene, camera);
+    });
+
+    document.body.classList.add('ready');
+    SV.fade(0, 900);
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    boot().catch((e) => {
+      console.error(e);
+      $('loadmsg').textContent = '載入失敗：' + (e && e.message ? e.message : e) + '。這個裝置可能不支援 WebGL。';
+    });
+  });
+})();

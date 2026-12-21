@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>縱谷無言｜敘原基地・虛實展間</title>
+<meta name="description" content="花蓮高商 403 敘原基地的虛實展間：在教室裡走進花東縱谷四個原住民族重大歷史事件，看學生如何審查 AI 初稿、寫下自己的三句話。網頁、VR、AR 皆可瀏覽。">
+<meta property="og:title" content="縱谷無言｜敘原基地・虛實展間">
+<meta property="og:description" content="在 403 教室裡走進花東縱谷四個原住民族重大歷史事件。網頁、VR、AR 皆可瀏覽。">
+<meta name="theme-color" content="#0E0B08">
+<link rel="stylesheet" href="font.css">
+<style>
+:root{
+  --bg:#0E0B08; --card:rgba(22,18,13,.88); --line:rgba(216,208,192,.22);
+  --ink:#F5F1EA; --sub:#D8D0C0; --mute:#A89C88; --gold:#E8C56B;
+  --serif:"SV Serif","Noto Serif TC","Songti TC","PMingLiU",serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{position:fixed;inset:0;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:var(--serif);font-weight:700;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+#stage{position:absolute;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+
+/* 抬頭列 */
+#top{position:absolute;left:0;right:0;top:0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  padding:calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));pointer-events:none}
+#brand{pointer-events:none;text-shadow:0 1px 10px rgba(0,0,0,.8)}
+#brand b{display:block;font-size:22px;font-weight:900;letter-spacing:.12em}
+#brand span{display:block;font-size:13px;color:var(--gold);letter-spacing:.14em;margin-top:2px}
+#tools{display:flex;gap:8px;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end}
+.tool{height:42px;min-width:42px;padding:0 14px;border-radius:21px;background:var(--card);border:1px solid var(--line);
+  font-size:15px;font-weight:900;letter-spacing:.06em;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.tool:hover,.tool:focus-visible{border-color:var(--gold);color:var(--gold);outline:none}
+.tool.xr{background:var(--gold);color:#1a1408;border-color:var(--gold)}
+
+/* 站點列 */
+#navwrap{position:absolute;left:0;right:0;bottom:0;padding:0 0 calc(12px + env(safe-area-inset-bottom));pointer-events:none;
+  background:linear-gradient(to top,rgba(8,6,4,.72),rgba(8,6,4,0))}
+#nav{display:flex;gap:8px;overflow-x:auto;padding:26px 14px 2px;pointer-events:auto;scrollbar-width:none;justify-content:safe center}
+#nav::-webkit-scrollbar{display:none}
+.chip{--c:var(--gold);flex:0 0 auto;height:44px;padding:0 17px;border-radius:22px;background:var(--card);border:1px solid var(--line);
+  font-size:16px;font-weight:900;letter-spacing:.05em;white-space:nowrap;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  transition:background .2s,color .2s,border-color .2s}
+.chip::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:9px;vertical-align:2px}
+.chip:hover{border-color:var(--c)}
+.chip.on{background:var(--c);color:#17120a;border-color:var(--c)}
+.chip.on::before{background:#17120a}
+
+#tip,#say{position:absolute;left:50%;transform:translate(-50%,8px);max-width:min(92vw,720px);padding:10px 20px;border-radius:22px;
+  background:var(--card);border:1px solid var(--gold);font-size:17px;font-weight:900;letter-spacing:.04em;text-align:center;
+  opacity:0;transition:opacity .2s,transform .2s;pointer-events:none}
+#tip{bottom:calc(86px + env(safe-area-inset-bottom))}
+#say{top:calc(72px + env(safe-area-inset-top));border-color:var(--line)}
+#tip.on,#say.on{opacity:1;transform:translate(-50%,0)}
+#where{position:absolute;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);font-size:15px;color:var(--sub);
+  letter-spacing:.12em;text-shadow:0 1px 8px rgba(0,0,0,.9);pointer-events:none;white-space:nowrap}
+
+/* 開場 */
+#intro{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:radial-gradient(ellipse at center,rgba(14,11,8,.72),rgba(14,11,8,.94));transition:opacity .7s,visibility .7s;overflow:auto}
+#intro.off{opacity:0;visibility:hidden;pointer-events:none}
+.card{width:min(680px,100%);padding:clamp(22px,4.5vw,44px);border:1px solid var(--line);border-radius:18px;background:rgba(18,15,11,.9);
+  box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.tag{display:flex;align-items:center;gap:12px;color:var(--gold);font-size:14px;letter-spacing:.3em}
+.tag::before{content:"";width:28px;height:1px;background:var(--gold)}
+h1{margin:.3em 0 .1em;font-size:clamp(46px,10vw,84px);font-weight:900;letter-spacing:.1em;line-height:1.15}
+.lead{margin:0 0 1em;font-size:clamp(17px,2.6vw,21px);color:var(--gold);letter-spacing:.08em;font-weight:900}
+.card p{margin:.7em 0;font-size:clamp(15px,2.2vw,17px);line-height:1.85;color:var(--sub)}
+.bar{display:flex;height:4px;border-radius:2px;overflow:hidden;margin:1.2em 0}
+.bar i{flex:1}
+.go{display:flex;flex-wrap:wrap;gap:10px;margin-top:1.3em}
+.btn{height:54px;padding:0 28px;border-radius:27px;font-size:19px;font-weight:900;letter-spacing:.14em;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.btn.main{background:var(--gold);border-color:var(--gold);color:#1a1408}
+.btn:hover,.btn:focus-visible{border-color:var(--gold);outline:none}
+.fine{font-size:13px!important;color:var(--mute)!important;line-height:1.7!important}
+#loadmsg{font-size:15px;color:var(--mute);letter-spacing:.1em;margin-top:1.3em}
+body.ready #loadmsg{display:none}
+body:not(.ready) .go{display:none}
+
+/* 說明 */
+#help{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(8,6,4,.78);overflow:auto}
+#help.on{display:flex}
+#help table{border-collapse:collapse;width:100%;margin:.6em 0}
+#help td{padding:9px 6px;border-bottom:1px solid var(--line);font-size:16px;line-height:1.6;vertical-align:top}
+#help td:first-child{color:var(--gold);white-space:nowrap;padding-right:16px}
+#help h2{margin:0 0 .3em;font-size:26px;font-weight:900;letter-spacing:.1em}
+
+/* AR 疊層 */
+#arui{display:none}
+body.ar #arui{display:block;position:absolute;inset:0;pointer-events:none}
+#arui p{position:absolute;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);margin:0;width:min(92vw,560px);
+  padding:12px 18px;border-radius:16px;background:rgba(14,11,8,.82);border:1px solid var(--gold);font-size:16px;font-weight:900;line-height:1.6;text-align:center}
+#arBar{position:absolute;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:8px;flex-wrap:wrap;pointer-events:none}
+#arBar .btn{pointer-events:auto;height:50px;padding:0 20px;font-size:17px;background:rgba(14,11,8,.82)}
+#arBar .btn.main{background:var(--gold)}
+#quest{display:inline-block;margin-top:8px;padding:3px 12px;border-radius:12px;border:1px solid var(--gold);font-style:normal;font-size:13px;font-weight:900;letter-spacing:.08em;color:var(--gold);background:rgba(14,11,8,.6);text-shadow:none;transition:transform .25s}
+#quest.bump{transform:scale(1.2)}
+.chip.seen::after{content:"✓";margin-left:8px;color:var(--c)}
+.chip.seen.on::after{color:#17120a}
+body.paper #quest{color:#8B2E2A;border-color:#8B2E2A;background:rgba(250,246,237,.75)}
+body.paper #brand,body.paper #where{text-shadow:none}
+body.paper #brand b{color:#221C16}
+body.paper #brand span{color:#8B2E2A}
+body.paper #where{color:#4A4038}
+body.xr #top,body.xr #navwrap,body.xr #tip,body.xr #say,body.xr #where{display:none}
+
+@media (max-width:640px){
+  #brand b{font-size:18px} #brand span{font-size:11px}
+  #where{display:none}
+  .tool{height:40px;padding:0 12px;font-size:14px}
+  .chip{height:42px;font-size:15px;padding:0 14px}
+  #nav{justify-content:flex-start}
+}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="top">
+  <div id="brand"><b>縱谷無言</b><span>敘原基地・虛實展間</span><em id="quest">探索 0 / 0</em></div>
+  <div id="tools">
+    <button class="tool xr" id="btnVR" hidden>進入 VR</button>
+    <button class="tool xr" id="btnAR" hidden>進入 AR</button>
+    <button class="tool" id="btnSnd" aria-label="音效開關">音效：開</button>
+    <button class="tool" id="btnFS" aria-label="全螢幕">全螢幕</button>
+    <button class="tool" id="btnHelp" aria-label="操作說明">操作說明</button>
+  </div>
+</div>
+<div id="where"></div>
+<div id="say" role="status"></div>
+<div id="tip"></div>
+<div id="navwrap"><nav id="nav" aria-label="展區站點"></nav></div>
+
+<div id="help">
+  <div class="card">
+    <h2>操作說明</h2>
+    <table>
+      <tr><td>環顧</td><td>按住拖曳畫面（滑鼠或手指）</td></tr>
+      <tr><td>走動</td><td>點一下空的地板走過去；鍵盤 W A S D 或方向鍵，Q／E 轉身</td></tr>
+      <tr><td>看展件</td><td>點地圖上的光柱、牆上的畫、白板、螢幕或面板，會自動走到最適合的位置</td></tr>
+      <tr><td>放大</td><td>滑鼠滾輪，或兩指開合</td></tr>
+      <tr><td>快速移動</td><td>畫面下方的站點列</td></tr>
+      <tr><td>VR 頭盔</td><td>用頭盔內建瀏覽器開啟本頁，按「進入 VR」。控制器或手勢射線指向展件，按扳機（或捏合）選取；左搖桿移動、右搖桿轉向</td></tr>
+      <tr><td>總督的算盤</td><td>站點列選「總督的算盤」走到公文桌，點「就任」；公文從牌堆翻起來，點左邊駁回、右邊核准</td></tr>
+      <tr><td>AR</td><td>支援的手機或頭盔按「進入 AR」，縱谷地圖或公文桌會浮在眼前的真實空間裡，可在畫面下方切換</td></tr>
+    </table>
+    <p class="fine">VR／AR 需要以 https 網址開啟，且裝置的瀏覽器支援 WebXR；不支援時按鈕不會出現，一般瀏覽的內容完全相同。點任意處關閉。</p>
+  </div>
+</div>
+
+<div id="intro">
+  <div class="card">
+    <div class="tag">國立花蓮高商・資訊館 403</div>
+    <h1>縱谷無言</h1>
+    <div class="lead">敘原基地・虛實展間</div>
+    <div class="bar"><i style="background:#B84741"></i><i style="background:#E8C56B"></i><i style="background:#E85A52"></i><i style="background:#5B7CA8"></i></div>
+    <p>這是一間真實的教室。走到教室中央，燈會暗下來，地板浮現花東縱谷與四個原住民族重大歷史事件的位置；故事牆上的每一幅畫，都能走進去。</p>
+    <p>裡面放的是「多元文化與文學」課程學生的成果：他們怎麼審查 AI 寫的初稿，又怎麼把它改寫成自己的三句話。</p>
+    <div id="loadmsg">正在佈置教室……</div>
+    <div class="go">
+      <button class="btn main" id="start">開始參觀</button>
+      <button class="btn" id="introVR" hidden>進入 VR</button>
+      <button class="btn" id="introAR" hidden>進入 AR</button>
+    </div>
+    <p class="fine" id="xrnote">拖曳環顧、點地板走動、點展件靠近。用 VR 頭盔或支援 AR 的手機開啟時，這裡會多出「進入 VR／AR」按鈕。</p>
+    <p class="fine">水墨地景為 AI 生成圖像，非歷史影像；AI 生成文字一律標示，不視為史實。學生文字以班級、座號與屏蔽姓名呈現。教室的尺寸依 114 學年度原住民族學習場域計畫的工程圖說，牆面與桌子配置依 115 年 12 月的現場照片重建；家具位置為目測，非測量值。</p>
+  </div>
+</div>
+
+<div id="arui">
+  <p id="arHint">縱谷地圖浮在你前方約一公尺、桌面高度的位置。點地圖上的光柱看事件簡介。</p>
+  <div id="arBar">
+    <button class="btn main" id="arMap">縱谷地圖</button>
+    <button class="btn" id="arGame">總督的算盤</button>
+    <button class="btn" id="arExit">結束 AR</button>
+  </div>
+</div>
+
+<script src="vendor/three.bundle.min.js"></script>
+<script src="data.js"></script>
+<script src="js/text.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/room.js"></script>
+<script src="js/exhibit.js"></script>
+<script src="js/game.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

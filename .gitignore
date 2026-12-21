@@ -45,3 +45,6 @@ desktop.ini
 
 # Claude Code 本地設定 (個人專用)
 .claude/
+
+# 虛實展間：字型來源檔（子集化後內嵌於 vr/font.css）
+vr/vendor/_src/
