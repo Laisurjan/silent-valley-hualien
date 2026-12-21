@@ -171,7 +171,7 @@
     }
     const hd = new T.Vector3();
     let ff = 0;
-    glowSubs.push((f) => { ff = SV.mode === 'ar' ? 0 : f; mat.opacity = SV.smooth(0.15, 0.8, ff); mists.forEach((mm, i) => { mm.material.opacity = ff * (i ? 0.2 : 0.34); }); veil.material.opacity = ff; banks.forEach((bm) => { bm.material.opacity = ff * 0.62; }); });
+    glowSubs.push((f) => { ff = SV.mode === 'ar' ? 0 : f; mat.opacity = SV.smooth(0.15, 0.8, ff); mists.forEach((mm, i) => { mm.material.opacity = ff * (i ? 0.2 : 0.34); mm.visible = !(SV.lite && i); }); veil.material.opacity = ff; banks.forEach((bm, i) => { bm.material.opacity = ff * 0.62; bm.visible = ff > 0.01 && !(SV.lite && i % 3); }); }); // 頭盔裡霧只留三分之一，減少半透明重疊
     SV.onUpdate((dt, t) => {
       if (SV.current !== 'room') return;
       SV.headPos(hd);
@@ -555,7 +555,7 @@
   }
   function enterChamber(id) {
     closeCard();
-    if (SV.st.busy) return;
+    if (SV.st.busy || SV.mode === 'ar') return; // AR 裡不離開現場
     const b = beacons[id], col = new T.Color(b.e.color.dark), pz = b.pz, xr = SV.mode !== 'screen';
     const pulse = new T.Mesh(new T.SphereGeometry(0.06, 16, 12), basic({ color: col }));
     const halo = new T.Mesh(new T.PlaneGeometry(0.8, 0.8), basic({ map: SV.radialTex('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)'), color: col, transparent: true, depthWrite: false, blending: T.AdditiveBlending }));

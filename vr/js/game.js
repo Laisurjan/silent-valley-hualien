@@ -513,12 +513,13 @@
       arG = null;
     };
     SV.ar.begin = () => { arMode = 'map'; SV.ar.pick = mapPick; mapBegin(); markAR(); };
-    SV.ar.end = () => { gameEnd(); mapEnd(); music(false); };
+    SV.ar.end = () => { if (arMode === 'room') SV.arRoom(false); gameEnd(); mapEnd(); arMode = 'map'; music(false); };
+    SV.arMode = () => arMode;
     SV.arSwitch = (mode) => {
       if (SV.mode !== 'ar' || mode === arMode) return;
+      if (arMode === 'room') SV.arRoom(false); else if (arMode === 'game') gameEnd(); else mapEnd();
       arMode = mode;
       if (mode === 'game') {
-        mapEnd();
         home = { parent: root.parent, pos: root.position.clone() };
         arG = new T.Group();
         SV.scene.add(arG);
@@ -526,8 +527,10 @@
         root.position.set(0, 0, 0);
         arG.position.set(0, (SV.st.xrFloor ? 0 : -1.6) - 0.3, -1.3);
         SV.ar.pick = pickList;
+      } else if (mode === 'room') { // 在 403 教室現場，一比一疊在真實教室上
+        SV.ar.pick = SV.room.pick;
+        SV.arRoom(true);
       } else {
-        gameEnd();
         SV.ar.pick = mapPick;
         mapBegin();
       }

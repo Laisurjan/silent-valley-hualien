@@ -40,6 +40,7 @@ vr/
 ├── js/room.js        403 教室
 ├── js/exhibit.js     地圖、時間軸、故事牆、白板、螢幕、出口牆、事件展間、AR 地圖
 ├── js/game.js        總督的算盤（規則引擎照原版移植）
+├── js/xrui.js        頭盔專用介面：立體選單、AR 模式切換、效能減量、一比一 AR（以 Quest 3 為對象，未實機測試）
 ├── js/main.js        繪製、移動、點選、VR／AR
 └── vendor/           three.js r170 打包檔、授權條款
 ```

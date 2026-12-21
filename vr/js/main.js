@@ -74,6 +74,7 @@
     rig.position.z += z - _v.z;
     rig.updateMatrixWorld(true);
   }
+  SV.placeHead = placeHeadXR;
   function setView(v) {
     if (SV.mode === 'screen') {
       rig.position.set(v.x, 0, v.z);
@@ -143,7 +144,7 @@
   ray.far = 40;
   function deepVisible(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
   function pick() {
-    const list = SV.mode === 'ar' ? SV.ar.pick : worlds[SV.current].pick;
+    const list = (SV.mode === 'ar' ? SV.ar.pick : worlds[SV.current].pick).concat(SV.xrPick || []);
     const hits = ray.intersectObjects(list, true);
     for (let i = 0; i < hits.length; i++) {
       const h = hits[i];
@@ -555,6 +556,8 @@
 
     bindScreenInput(renderer.domElement);
     setupXR();
+    SV.ctrls = ctrls;
+    if (SV.xruiInit) SV.xruiInit();
     onResize();
     if (SV.buildGame) SV.buildGame();
     buildNav();

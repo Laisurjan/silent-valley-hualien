@@ -489,6 +489,7 @@
     const skyDay = new T.Color(0xffffff), skyNight = new T.Color(0x2a3550);
 
     const room = {
+      structCount: g.children.length, // 到這裡為止加進來的都是教室本體（一比一 AR 時要藏起來）
       group: g,
       pick,
       sun,
@@ -518,7 +519,7 @@
         // 牆、天花板、窗一起淡出，露出峽谷
         const o = 1 - SV.smooth(0.2, 0.9, f);
         fadeMats.forEach((m) => { m.opacity = o; m.depthWrite = o > 0.98; });
-        back.visible = f > 0.02;
+        back.visible = f > 0.02 && SV.mode !== 'ar';
         if (backMat) backMat.opacity = SV.smooth(0.05, 0.85, f);
         skyDomeMat.opacity = SV.smooth(0.05, 0.85, f);
         this.wallOpacity = o;

@@ -11,6 +11,13 @@
   const vol = (SV.vol = { music: 0.7, sfx: 0.7 });
   try { const v = JSON.parse(localStorage.getItem('sv_vol') || 'null'); if (v) { vol.music = Math.min(1, Math.max(0, +v.music)); vol.sfx = Math.min(1, Math.max(0, +v.sfx)); } } catch (e) { /* 用預設值 */ }
   SV.volHooks = [];
+  SV.setVol = function (key, v) { // 頭盔選單用
+    vol[key] = Math.min(1, Math.max(0, Math.round(v * 10) / 10));
+    try { localStorage.setItem('sv_vol', JSON.stringify(vol)); } catch (e) { /* 存不了就只在這次有效 */ }
+    applyVol();
+    const m = { music: 'volMusic', sfx: 'volSfx' }[key], el = document.getElementById(m);
+    if (el) { el.value = Math.round(vol[key] * 100); document.getElementById(m + 'N').textContent = el.value; }
+  };
   function applyVol() {
     if (sfxBus) sfxBus.gain.value = vol.sfx;
     SV.volHooks.forEach((fn) => fn());
