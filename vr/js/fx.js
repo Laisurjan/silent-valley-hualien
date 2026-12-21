@@ -3,7 +3,7 @@
  */
 (function () {
   'use strict';
-  const SV = window.SV, T = window.THREE;
+  const SV = window.SV, T = window.THREE, PI = Math.PI;
 
   // ---------- 音效（WebAudio 合成） ----------
   let ac = null, muted = false, sfxBus = null;
@@ -54,7 +54,11 @@
     if (muted) return;
     try {
       const t = ctx().currentTime;
-      if (name === 'tap') tone(t, 520, 420, 0.09, 0.05);
+      if (name === 'step') { // 腳步：教室是木地板的悶響，展間是踩在紙與土上的沙沙聲
+        const wood = SV.current === 'room' && (SV.room.dusk || 0) < 0.5, k = 0.85 + Math.random() * 0.3;
+        if (wood) { tone(t, 128 * k, 62 * k, 0.1, 0.05); sweep(t, 700 * k, 300, 0.05, 0.018); }
+        else sweep(t, 1500 * k, 420 * k, 0.15, 0.022);
+      } else if (name === 'tap') tone(t, 520, 420, 0.09, 0.05);
       else if (name === 'select') { tone(t, 523, 523, 0.14, 0.05, 'triangle'); tone(t + 0.07, 784, 784, 0.2, 0.045, 'triangle'); }
       else if (name === 'whoosh') { sweep(t, 260, 2600, 0.75, 0.13); tone(t, 110, 55, 0.7, 0.05); }
       else if (name === 'arrive') [392, 523.25, 659.25].forEach((f, i) => tone(t + i * 0.09, f, f, 1.3, 0.035));
@@ -81,6 +85,9 @@
       transparent: true, opacity: 1, depthWrite: false, sizeAttenuation: true, toneMapped: false,
       blending: additive === false ? T.NormalBlending : T.AdditiveBlending,
     });
+    mat.onBeforeCompile = (sh) => { // 飄到眼前的光點不要變成一大團
+      sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', 'gl_PointSize = min(gl_PointSize, 22.0);\n#include <logdepthbuf_vertex>');
+    };
     const pts = new T.Points(geo, mat);
     pts.frustumCulled = false;
     pts.renderOrder = 8;
@@ -125,7 +132,7 @@
   SV.quest = {
     seen,
     visit(id) {
-      if (seen.has(id) || !SV.stops) return;
+      if (seen.has(id) || !SV.stops || SV.introOn) return;
       const s = SV.stops.find((q) => q.id === id);
       if (!s) return;
       seen.add(id);
@@ -276,7 +283,10 @@
         st.node = node;
         const trim = c.createGain(); trim.gain.value = Math.min(10, 0.075 / rms);
         st.g = c.createGain(); st.g.gain.value = 0;
-        node.connect(trim); trim.connect(st.g); st.g.connect(amb.master);
+        // 聲音有方向：海、溪、風從畫的那一側來，轉頭時左右聲道跟著變
+        st.pan = c.createStereoPanner ? c.createStereoPanner() : null;
+        if (st.pan) { node.connect(trim); trim.connect(st.pan); st.pan.connect(st.g); } else { node.connect(trim); trim.connect(st.g); }
+        st.g.connect(amb.master);
         const sg = c.createGain(); sg.gain.value = 0.12; st.g.connect(sg); sg.connect(amb.conv);
         node.start();
         st.state = 'ready';
@@ -300,6 +310,7 @@
       const want = mix[k] || 0, st = smp[k];
       if (!st) { if (want > 0.02) smpLoad(k); return; }
       if (st.state === 'ready') { st.g.gain.setTargetAtTime(want, now, 0.9); synth[k] = 0; }
+      if (st.pan) st.pan.pan.setTargetAtTime(Math.sin(SV.headYaw() - (SV.current === 'room' ? PI / 2 : 0)) * (k === 'insects' ? 0.2 : 0.45), now, 0.25);
       if (k === 'wind' && st.state === 'ready') st.node.playbackRate.setTargetAtTime(SV.current === 'truku' ? 0.76 : 1, now, 0.6);
     });
     ['room', 'wind', 'water', 'waves', 'insects', 'drone'].forEach((k) => amb.g[k].gain.setTargetAtTime(synth[k] || 0, now, 0.9));

@@ -282,7 +282,7 @@
       if (o.geometry) o.geometry.dispose();
       if (o.material) {
         const ms = Array.isArray(o.material) ? o.material : [o.material];
-        ms.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
+        ms.forEach((m) => { if (m.map) m.map.dispose(); if (m.uniforms && m.uniforms.map) m.uniforms.map.value.dispose(); m.dispose(); });
       }
     });
   };

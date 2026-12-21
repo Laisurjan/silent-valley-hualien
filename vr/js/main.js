@@ -55,10 +55,11 @@
   // ---------- 淡入淡出（螢幕與頭盔共用：包住鏡頭的小球） ----------
   SV.fade = function (to, ms, color) {
     return new Promise((res) => {
-      if (color != null) fadeMesh.material.color.setHex(color);
-      const from = fadeMesh.material.opacity;
+      const fu = fadeMesh.material.uniforms;
+      if (color != null) fu.col.value.setHex(color);
+      const from = fu.o.value;
       fadeMesh.visible = true;
-      SV.tween(ms / 1000, (k) => { fadeMesh.material.opacity = from + (to - from) * k; }, () => {
+      SV.tween(ms / 1000, (k) => { fu.o.value = from + (to - from) * k; }, () => {
         fadeMesh.visible = to > 0.001;
         res();
       });
@@ -76,6 +77,7 @@
   }
   SV.placeHead = placeHeadXR;
   function setView(v) {
+    st.vy = st.vp = 0; walked.set(1e9, 0, 0);
     if (SV.mode === 'screen') {
       rig.position.set(v.x, 0, v.z);
       if (v.yaw != null) st.yaw = v.yaw;
@@ -90,6 +92,7 @@
       SV.fade(1, 110, 0x000000).then(() => { placeHeadXR(v.x, v.z, v.yaw); return SV.fade(0, 220); });
       return;
     }
+    st.vy = st.vp = 0;
     const p0 = rig.position.clone(), y0 = st.yaw, t0 = st.pitch;
     let dy = v.yaw == null ? 0 : v.yaw - y0;
     dy = ((((dy + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
@@ -101,13 +104,13 @@
       rig.position.z = p0.z + (v.z - p0.z) * k;
       st.yaw = y0 + dy * k;
       st.pitch = t0 + (tp - t0) * k;
-      if (dist > 0.7) camera.position.y = EYE + Math.sin(k * Math.PI * Math.max(2, Math.round(dist * 1.5))) * 0.014; // 走路的輕微起伏
-    }, () => { moveTw = null; camera.position.y = EYE; });
+    }, () => { moveTw = null; });
   };
 
   SV.enterWorld = function (id, view, color) {
     if (st.busy) return Promise.resolve();
     st.busy = true;
+    SV.perfSkip(3);
     const col = color == null ? PAPER : color;
     SV.sfx('whoosh');
     return SV.fade(1, 430, col)
@@ -124,7 +127,7 @@
         if (w.onEnter) w.onEnter();
         markNav();
         if (SV.quest) SV.quest.visit(id);
-        if (SV.mode === 'screen') SV.tween(1.25, (k) => SV.setFovMul(1.32 - 0.32 * k));
+        if (SV.mode === 'screen') SV.tween(1.25, (k) => { SV.setFovMul(1.32 - 0.32 * k); SV.look.rush = 0.5 * (1 - k); });
         return SV.fade(0, 650, col);
       })
       .then(() => { st.busy = false; });
@@ -221,7 +224,7 @@
   const keys = {};
   function bindScreenInput(el) {
     const pts = new Map();
-    let moved = 0, downAt = 0, pinch0 = 0, zoom0 = 1, lastHover = 0;
+    let lastMove = 0, moved = 0, downAt = 0, pinch0 = 0, zoom0 = 1, lastHover = 0;
     const ndc = new T.Vector2();
     const castAt = (ev) => {
       const r = el.getBoundingClientRect();
@@ -232,7 +235,9 @@
     el.addEventListener('pointerdown', (ev) => {
       if (SV.mode !== 'screen') return;
       el.setPointerCapture(ev.pointerId);
+      st.held = true;
       pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      st.vy = st.vp = 0;
       if (pts.size === 1) { moved = 0; downAt = performance.now(); }
       if (pts.size === 2) {
         const a = [...pts.values()];
@@ -269,10 +274,17 @@
       const sens = ((camera.fov * Math.PI) / 180 / el.clientHeight) * 1.15;
       st.yaw += dx * sens;
       st.pitch = Math.max(-1.25, Math.min(1.25, st.pitch + dy * sens));
+      const now = performance.now(), gap = Math.max(4, now - lastMove) / 1000; // 記住手勢速度，放開後順勢滑一小段再停
+      lastMove = now;
+      const mix = gap > 0.12 ? 1 : 0.45;
+      st.vy += ((dx * sens) / Math.max(gap, 0.012) - st.vy) * mix;
+      st.vp += ((dy * sens) / Math.max(gap, 0.012) - st.vp) * mix;
     });
     const up = (ev) => {
       if (!pts.has(ev.pointerId)) return;
       pts.delete(ev.pointerId);
+      if (pts.size || SV.calm || performance.now() - lastMove > 70) st.vy = st.vp = 0;
+      st.held = pts.size > 0;
       if (SV.mode !== 'screen') return;
       if (pts.size === 0 && moved < 9 && performance.now() - downAt < 600 && ev.type === 'pointerup') act(castAt(ev));
     };
@@ -316,16 +328,30 @@
       }
     }
   }
+  // 腳步與走路起伏：依實際走過的距離，每 0.72 公尺一步（點地板走過去、鍵盤、搖桿都一樣）
+  const walked = new T.Vector3(1e9, 0, 0);
+  let stride = 0, gait = 0;
+  function walkFeel(dt) {
+    SV.headPos(_v);
+    const d = Math.hypot(_v.x - walked.x, _v.z - walked.z);
+    walked.copy(_v);
+    if (d > 0.6 || st.busy || SV.introOn || SV.mode === 'ar') { gait *= 0.9; return; } // 瞬間移動不算走路
+    gait += (Math.min(1, d / Math.max(dt, 0.001) / 1.4) - gait) * Math.min(1, dt * 7);
+    stride += d;
+    if (stride > 0.72) { stride = 0; SV.sfx('step'); }
+  }
+  const vel = { x: 0, z: 0 };
   function keyboardMove(dt) {
-    if (SV.mode !== 'screen' || st.busy || moveTw) return;
+    if (SV.mode !== 'screen' || st.busy || moveTw || SV.introOn) { vel.x = vel.z = 0; return; }
     const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
     const s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
     const turn = (keys.KeyQ || keys.ArrowLeft ? 1 : 0) - (keys.KeyE || keys.ArrowRight ? 1 : 0);
     if (turn) st.yaw += turn * dt * 1.6;
-    if (!f && !s) return;
-    const sp = (keys.ShiftLeft || keys.ShiftRight ? 4 : 2.1) * dt;
-    const sin = Math.sin(st.yaw), cos = Math.cos(st.yaw);
-    tryMove((-sin * f + cos * s) * sp, (-cos * f - sin * s) * sp);
+    const sp = keys.ShiftLeft || keys.ShiftRight ? 4 : 2.1, ln = Math.hypot(f, s) || 1;
+    const sin = Math.sin(st.yaw), cos = Math.cos(st.yaw), a = Math.min(1, dt * (f || s ? 7 : 10)); // 起步與停下都有一點緩衝
+    vel.x += (((-sin * f + cos * s) / ln) * sp - vel.x) * a;
+    vel.z += (((-cos * f - sin * s) / ln) * sp - vel.z) * a;
+    if (Math.hypot(vel.x, vel.z) > 0.02) tryMove(vel.x * dt, vel.z * dt);
   }
 
   // ---------- VR／AR ----------
@@ -359,7 +385,6 @@
     }
     renderer.xr.addEventListener('sessionstart', () => {
       document.body.classList.add('xr');
-      if (SV.room.sun) SV.room.sun.castShadow = false; // 頭盔上省下陰影的運算
       rig.position.y = st.xrFloor ? 0 : EYE;
       $('tip').classList.remove('on');
       if (SV.mode === 'ar') {
@@ -372,7 +397,7 @@
     });
     renderer.xr.addEventListener('sessionend', () => {
       document.body.classList.remove('xr', 'ar');
-      if (SV.room.sun) SV.room.sun.castShadow = true;
+      fadeMesh.material.uniforms.vig.value = 0;
       if (SV.mode === 'ar') {
         SV.ar.end();
         const w = worlds[SV.current];
@@ -413,6 +438,7 @@
       SV.mode = kind;
       if (kind === 'ar') document.body.classList.add('ar');
       $('intro').classList.add('off');
+      if (SV.introOn) { SV.introOn = false; if (kind === 'vr') setView(SV.room.spawn); rig.rotation.y = st.yaw; }
       st.yaw = rig.rotation.y;
       await renderer.xr.setSession(session);
     } catch (e) {
@@ -441,6 +467,7 @@
     const session = renderer.xr.getSession();
     if (!session) return;
     let mx = 0, mz = 0, turn = 0;
+    const vg = fadeMesh.material.uniforms.vig;
     for (const src of session.inputSources) {
       const gp = src.gamepad;
       if (!gp || gp.axes.length < 2) continue;
@@ -449,7 +476,10 @@
       if (src.handedness === 'right') turn = ax;
       else { mx = ax; mz = ay; }
     }
-    if (Math.abs(mx) > 0.2 || Math.abs(mz) > 0.2) {
+    const moving = Math.abs(mx) > 0.2 || Math.abs(mz) > 0.2;
+    vg.value += ((moving ? 0.85 : 0) - vg.value) * Math.min(1, dt * 6);
+    fadeMesh.visible = vg.value > 0.01;
+    if (moving) {
       const yaw = SV.headYaw(), sin = Math.sin(yaw), cos = Math.cos(yaw), sp = 1.7 * dt;
       tryMove((sin * mz + cos * mx) * sp, (cos * mz - sin * mx) * sp);
     }
@@ -486,12 +516,18 @@
   }
   function onResize() {
     if (renderer.xr.isPresenting) return;
+    SV.perfSkip(1.5);
     const el = $('stage'), w = el.clientWidth, h = el.clientHeight;
-    renderer.setSize(w, h, false);
+    SV.postSize(w, h);
     camera.aspect = w / h;
     st.baseFov = w / h < 0.8 ? 86 : w / h < 1.2 ? 76 : 66;
     camera.fov = (st.baseFov / st.zoom) * st.fovMul;
     camera.updateProjectionMatrix();
+  }
+
+  function introView(t) {
+    const a = SV.calm ? 0 : t * 0.045, z = SV.DIM.centerZ;
+    return { x: 2.5 + Math.cos(a) * 0.7, z: z + Math.sin(a) * 1.5, yaw: Math.PI / 2 + Math.sin(a) * 0.36, pitch: -0.13 };
   }
 
   // ---------- 啟動 ----------
@@ -503,6 +539,7 @@
     SV.imgs = await SV.loadImages(D.img);
     SV.setStance(D.stance);
 
+    SV.resize = onResize;
     renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = T.SRGBColorSpace;
@@ -529,11 +566,8 @@
     rig.add(camera);
     scene.add(rig);
 
-    fadeMesh = new T.Mesh(
-      new T.SphereGeometry(0.25, 20, 14),
-      new T.MeshBasicMaterial({ color: 0x0e0b08, side: T.BackSide, transparent: true, opacity: 1, depthTest: false, depthWrite: false, toneMapped: false, fog: false })
-    );
-    fadeMesh.renderOrder = 9999;
+    SV.postInit();
+    fadeMesh = SV.inkVeil();
     camera.add(fadeMesh);
 
     reticle = new T.Mesh(new T.RingGeometry(0.15, 0.2, 40), new T.MeshBasicMaterial({ color: 0xe8c56b, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
@@ -544,6 +578,7 @@
     tipMesh.renderOrder = 9000;
     tipMesh.visible = false;
     scene.add(tipMesh);
+    SV.noMirror.push(fadeMesh, reticle, tipMesh);
 
     const room = SV.buildRoom();
     room.bg = new T.Color(0x4a6078); // 峽谷環景上緣外的天色
@@ -552,7 +587,8 @@
     scene.add(room.group);
     scene.background = room.bg;
     SV.buildExhibits();
-    setView(room.spawn);
+    SV.introOn = true; // 開場：卡片後面的鏡頭在暗下來的縱谷地圖旁緩緩移動
+    setView(introView(0));
 
     bindScreenInput(renderer.domElement);
     setupXR();
@@ -567,7 +603,20 @@
     if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
 
     // 按鈕
-    $('start').addEventListener('click', () => $('intro').classList.add('off'));
+    $('start').addEventListener('click', () => {
+      if (!SV.introOn) return $('intro').classList.add('off');
+      $('intro').classList.add('off');
+      st.busy = true;
+      SV.sfx('whoosh');
+      SV.fade(1, 520, 0x0e0b08).then(() => {
+        SV.introOn = false;
+        const s = room.spawn;
+        setView(s);
+        rig.position.x = s.x + 0.1; rig.position.z = s.z + 0.35;
+        SV.tween(2.4, (k) => { rig.position.x = s.x + 0.1 * (1 - k); rig.position.z = s.z + 0.35 * (1 - k); }); // 推門走進來的一步
+        return SV.fade(0, 750);
+      }).then(() => { st.busy = false; });
+    });
     $('btnHelp').addEventListener('click', () => $('help').classList.toggle('on'));
     $('help').addEventListener('click', () => $('help').classList.remove('on'));
     $('btnFS').addEventListener('click', () => {
@@ -590,7 +639,8 @@
 
     let last = performance.now();
     renderer.setAnimationLoop((now) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const raw = (now - last) / 1000, dt = Math.min(0.05, raw);
+      SV.perfTick(raw);
       last = now;
       for (let i = tweens.length - 1; i >= 0; i--) {
         const tw = tweens[i];
@@ -601,14 +651,28 @@
       }
       if (SV.mode === 'screen') {
         keyboardMove(dt);
+        if (SV.introOn && !st.busy) { const v = introView(now / 1000); rig.position.set(v.x, 0, v.z); st.yaw = v.yaw; st.pitch = v.pitch; }
+        if (!st.held && !st.busy && !moveTw && (st.vy || st.vp)) {
+          const cap = (v) => Math.max(-2.4, Math.min(2.4, v)), d = Math.exp(-dt * 5.5);
+          st.yaw += cap(st.vy) * dt;
+          st.pitch = Math.max(-1.25, Math.min(1.25, st.pitch + cap(st.vp) * dt));
+          st.vy *= d; st.vp *= d;
+          if (Math.abs(st.vy) + Math.abs(st.vp) < 0.01) st.vy = st.vp = 0;
+        }
+        walkFeel(dt);
+        const s = now / 1000, live = SV.calm ? 0 : 1; // 站著時有極輕的呼吸起伏，走路時隨步伐上下
         rig.rotation.y = st.yaw;
-        camera.rotation.set(st.pitch, 0, 0);
-      } else xrFrame(dt);
+        camera.position.y = EYE + live * (Math.sin(s * 1.15) * 0.0035 + Math.abs(Math.sin((stride / 0.72) * Math.PI)) * gait * 0.02);
+        camera.rotation.set(st.pitch + live * Math.sin(s * 0.7) * 0.0007, 0, 0);
+      } else { xrFrame(dt); if (SV.mode === 'vr') walkFeel(dt); }
+      SV.clock.value += dt;
       const t = now / 1000;
       for (let i = 0; i < updaters.length; i++) updaters[i](dt, t);
-      renderer.render(scene, camera);
+      if (!moveTw && !tweens.length) SV.look.rush = 0;
+      SV.postRender(dt);
     });
 
+    renderer.shadowMap.needsUpdate = true;
     document.body.classList.add('ready');
     SV.fade(0, 900);
   }

@@ -51,7 +51,7 @@
     SV.onUpdate((dt) => {
       let target;
       if (SV.mode === 'ar') target = 1;
-      else if (SV.current !== 'room') { SV.scene.fog.density = 0; return; }
+      else if (SV.current !== 'room') { SV.scene.fog.density = 0; SV.look.ao = 0; SV.look.vig = 0.1; return; }
       else {
         SV.headPos(head);
         const dz = Math.abs(head.z - MAP.z);
@@ -376,6 +376,7 @@
     capG.add(capMesh);
     root.add(capG);
 
+    decorate(root, mapMat, line);
     const colTex = SV.vertTex([[0, 'rgba(255,255,255,0)'], [0.55, 'rgba(255,255,255,0.35)'], [1, 'rgba(255,255,255,0.95)']]);
     const labelY = { truku: 1.32, cikasuan: 0.92, cepo: 1.12, dafen: 1.12 };
     cardHolder = new T.Group();
@@ -391,7 +392,7 @@
       const dot = new T.Mesh(new T.CircleGeometry(0.042, 24), basic({ color: col, transparent: true, depthWrite: false }));
       const pulse = new T.Mesh(new T.RingGeometry(0.105, 0.118, 40), basic({ color: col, transparent: true, depthWrite: false }));
       [ring, dot, pulse].forEach((m, i) => { m.rotation.x = -PI / 2; m.position.y = 0.02 + i * 0.001; m.renderOrder = 4; b.add(m); });
-      const colMat = basic({ map: colTex, color: col, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending });
+      const colMat = basic({ map: colTex, color: col.clone().multiplyScalar(1.7), transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending });
       const column = new T.Mesh(new T.CylinderGeometry(0.014, 0.05, 0.86, 16, 1, true), colMat);
       column.position.y = 0.45;
       column.renderOrder = 5;
@@ -482,6 +483,46 @@
       if (cardInfo) {
         cardHolder.lookAt(head); // 連俯仰一起面向觀眾，低頭看地圖時也讀得到
       }
+    });
+  }
+
+  // 地圖上的流動：等高線在地形上緩緩上移；光點沿著引導線從事件發生地流向故事牆
+  function decorate(root, mapMat) {
+    const un = { uF: { value: 0 }, uT: SV.clock };
+    mapMat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, un);
+      sh.vertexShader = 'varying vec3 vMp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvMp = position;');
+      sh.fragmentShader = 'varying vec3 vMp; uniform float uF, uT;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        float ch = vMp.y * 13.0 - uT * 0.05, cl = abs(fract(ch) - 0.5), cw = fwidth(ch);
+        float contour = smoothstep(cw * 1.6, cw * 0.3, cl) * smoothstep(0.004, 0.03, vMp.y) * (1.0 - smoothstep(0.12, 0.4, cw));
+        diffuseColor.rgb += vec3(0.95, 0.72, 0.36) * contour * 0.3 * uF;`);
+    };
+    const N = 9, cnt = N * 4, pos = new Float32Array(cnt * 3), colr = new Float32Array(cnt * 3), geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new T.BufferAttribute(colr, 3));
+    const pm = new T.PointsMaterial({ size: 0.075, map: SV.radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)', 64), vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false, fog: false });
+    const pts = new T.Points(geo, pm);
+    pts.frustumCulled = false;
+    pts.renderOrder = 5;
+    g.add(pts);
+    glowSubs.push((f) => { un.uF.value = f; pm.opacity = SV.mode === 'ar' ? 0 : SV.smooth(0.4, 1, f); pts.visible = pm.opacity > 0.01; });
+    const p = new T.Vector3(), c = new T.Color();
+    let lines = null;
+    SV.onUpdate((dt, t) => {
+      if (!pts.visible || SV.current !== 'room' || !beacons.cepo || !beacons.cepo.path) return;
+      if (!lines) lines = D.order.map((id) => { const b = beacons[id], l = b.path.map((q) => new T.Vector3(q[0], 0.03, q[1])); l.push(new T.Vector3(-hx + 0.03, DIM.paintY - DIM.paintS / 2, b.pz)); return l; });
+      lines.forEach((l, i) => {
+        const id = D.order[i], dim = active && active !== id ? 0.15 : 1;
+        for (let k = 0; k < N; k++) {
+          const head = k % 3 === 0 ? 0 : k % 3 === 1 ? 0.012 : 0.024, u = (((t * 0.07 + i * 0.21 + Math.floor(k / 3) / 3 - head) % 1) + 1) % 1; // 三組光點，各拖兩點尾巴
+          along(l, u, p);
+          const j = i * N + k, w = (k % 3 === 0 ? 1.9 : k % 3 === 1 ? 1 : 0.5) * Math.sin(Math.min(1, u * 8) * PI / 2) * dim;
+          pos[j * 3] = p.x; pos[j * 3 + 1] = p.y; pos[j * 3 + 2] = p.z;
+          c.set(D.events[id].color.dark);
+          colr[j * 3] = c.r * w; colr[j * 3 + 1] = c.g * w; colr[j * 3 + 2] = c.b * w;
+        }
+      });
+      geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
     });
   }
 
@@ -668,7 +709,7 @@
       halos.push(halo);
       const frame = new T.Mesh(new T.BoxGeometry(DIM.paintS + 0.08, DIM.paintS + 0.08, 0.04), frameMat);
       frame.position.z = 0.02;
-      const pic = new T.Mesh(new T.PlaneGeometry(DIM.paintS, DIM.paintS), basic({ map: SV.tex(SV.imgs[e.image]) }));
+      const pic = new T.Mesh(new T.PlaneGeometry(DIM.paintS, DIM.paintS), SV.livePic(SV.imgs[e.image], 0.45));
       pic.position.z = 0.042;
       const edge = new T.Mesh(new T.BoxGeometry(DIM.paintS + 0.08, 0.03, 0.045), basic({ color: new T.Color(e.color.light) }));
       edge.position.set(0, -(DIM.paintS + 0.08) / 2 - 0.015, 0.022);
@@ -1015,10 +1056,11 @@
       title: e.name_dual,
       spawn: { x: 0, z: 1.5, yaw: 0, pitch: 0.06 },
       clamp(p) { const r = Math.hypot(p.x, p.z); if (r > 5.7) { p.x *= 5.7 / r; p.z *= 5.7 / r; } return true; },
-      onLeave() { stopAudio(); SV.scene.remove(grp); SV.disposeTree(grp); delete SV.worlds[id]; },
+      onLeave() { stopAudio(); SV.mirrorDrop(water); SV.scene.remove(grp); SV.disposeTree(grp); delete SV.worlds[id]; },
     };
     SV.worlds[id] = world;
 
+    grp.add(SV.skyDome(id, paper));
     // 環景：水墨橫幅鏡射成一圈
     const R = 19;
     let cyl = null;
@@ -1027,7 +1069,7 @@
       tx.wrapS = T.MirroredRepeatWrapping;
       tx.repeat.x = 2;
       const hgt = (PI * R) / (pano.width / pano.height);
-      cyl = new T.Mesh(new T.CylinderGeometry(R, R, hgt, 72, 1, true), basic({ map: tx, side: T.BackSide }));
+      cyl = new T.Mesh(new T.CylinderGeometry(R, R, hgt, 72, 1, true), SV.skyPano(id, tx, paper, colored));
       cyl.position.y = hgt / 2 - hgt * (colored ? 0.33 : 0.085);
       cyl.rotation.y = PI * (colored ? 0.5 : 0.25);
       grp.add(cyl);
@@ -1049,7 +1091,8 @@
       deep.position.y = cyl ? cyl.position.y - cyl.geometry.parameters.height / 2 + 0.05 : -8;
       grp.add(deep);
     }
-    const floor = new T.Mesh(new T.CircleGeometry(colored ? 8.2 : R, 72), basic({ map: SV.tex(fc), transparent: colored }));
+    const style = { cepo: 'sea', dafen: 'cloud', cikasuan: 'field' }[id];
+    const floor = new T.Mesh(new T.CircleGeometry(colored ? 8.2 : R, 72), colored ? basic({ map: SV.tex(fc), transparent: true }) : SV.inkGround(R, paper, new T.Color(0x3a3229), style));
     floor.rotation.x = -PI / 2;
     floor.userData.floor = true;
     grp.add(floor);
@@ -1059,11 +1102,13 @@
     ringM.position.y = 0.01;
     grp.add(ringM);
 
+    const water = SV.chamberScape(id, grp, paper, colored);
+
     // 正前方：這個事件的水墨地景
     const PZ = -6.0, PS = 4.0;
     const frame = new T.Mesh(new T.BoxGeometry(PS + 0.12, PS + 0.12, 0.06), basic({ color: 0x1c1814 }));
     frame.position.set(0, 0.55 + PS / 2, PZ - 0.035);
-    const pic = new T.Mesh(new T.PlaneGeometry(PS, PS), basic({ map: SV.tex(SV.imgs[e.image]) }));
+    const pic = new T.Mesh(new T.PlaneGeometry(PS, PS), SV.livePic(SV.imgs[e.image], 0.6));
     pic.position.set(0, 0.55 + PS / 2, PZ);
     grp.add(frame, pic);
     const tc = SV.canvas(2000, 420), tx2 = tc.getContext('2d'), nm = dual(e.name_dual);

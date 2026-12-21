@@ -62,6 +62,28 @@
     const t = SV.tex(c);
     t.wrapS = t.wrapT = T.RepeatWrapping;
     t.repeat.set(W / 2.4, L / 2.4);
+    const b = new T.CanvasTexture(c); // 同一張圖當凹凸與粗糙度：板縫會吃光、每片木板的亮面略有不同
+    b.wrapS = b.wrapT = T.RepeatWrapping;
+    b.repeat.copy(t.repeat);
+    b.anisotropy = SV.maxAniso || 4;
+    t.userData.bump = b;
+    return t;
+  }
+
+  // 牆面的受光：靠窗亮、遠窗暗，天花板與牆腳收暗，加一點粉刷的細紋
+  function wallTexture(side) {
+    const c = SV.canvas(1024, 280), x = c.getContext('2d'), r = rng(side ? 61 : 62), im = x.createImageData(1024, 280), d = im.data;
+    for (let j = 0; j < 280; j++) for (let i = 0; i < 1024; i++) {
+      const fu = i / 1023, fv = j / 279;
+      let v = side ? 0.80 + 0.2 * Math.pow(fu, 1.4) : 0.93;
+      v *= 1 - 0.13 * Math.pow(1 - fv, 5) - 0.1 * Math.pow(fv, 6);
+      v += (r() - 0.5) * 0.012;
+      const o = (j * 1024 + i) * 4;
+      d[o] = 255 * v; d[o + 1] = 253 * v; d[o + 2] = 248 * v; d[o + 3] = 255;
+    }
+    x.putImageData(im, 0, 0);
+    const t = SV.tex(c);
+    t.wrapS = T.RepeatWrapping;
     return t;
   }
 
@@ -215,7 +237,12 @@
       return m;
     };
 
-    const wallMat = std({ color: 0xf3f2ee, roughness: 0.92, transparent: true });
+    const wt = wallTexture(true), wtE = wt.clone();
+    wtE.repeat.x = -1; // 東牆的左右和西牆相反，讓亮的一端都朝北窗
+    wtE.needsUpdate = true;
+    const wallMat = std({ color: 0xf3f2ee, roughness: 0.92, transparent: true, map: wallTexture(false) });
+    const wallW = std({ color: 0xf3f2ee, roughness: 0.92, transparent: true, map: wt, emissive: 0x1c1b19 });
+    const wallE = std({ color: 0xf3f2ee, roughness: 0.92, transparent: true, map: wtE, emissive: 0x2a2825 });
     const whiteMat = std({ color: 0xf5f5f2, roughness: 0.45 });
     const blackMat = std({ color: 0x1b1c1e, roughness: 0.5, metalness: 0.3 });
     const greyTop = std({ color: 0x5c5f63, roughness: 0.6 });
@@ -224,7 +251,8 @@
     const frameMat = std({ color: 0xe9e9e6, roughness: 0.4, metalness: 0.5, transparent: true });
 
     // 地板
-    const floor = plane(W, L, std({ map: floorTexture(), roughness: 0.66 }), 0, 0, 0, 0, -Math.PI / 2);
+    const ft = floorTexture();
+    const floor = plane(W, L, std({ map: ft, bumpMap: ft.userData.bump, bumpScale: 0.7, roughnessMap: ft.userData.bump, roughness: 1.25 }), 0, 0, 0, 0, -Math.PI / 2);
     floor.userData.floor = true;
     floor.receiveShadow = true;
     pick.push(floor);
@@ -232,6 +260,7 @@
     tt.repeat.set(9, 6);
     const tile = plane(2.7, 1.8, std({ map: tt, roughness: 0.35 }), hx - 1.35, 0.003, hz - 0.9, 0, -Math.PI / 2);
     tile.userData.floor = true;
+    tile.receiveShadow = true;
     pick.push(tile);
     box(0.05, 0.012, 1.8, std({ color: 0x9a9c9f, roughness: 0.4, metalness: 0.6 }), hx - 2.7, 0.006, hz - 0.9);
 
@@ -252,11 +281,12 @@
     });
 
     // 牆
-    const wWest = plane(L, H, wallMat, -hx, H / 2, 0, Math.PI / 2);
-    const wEast = plane(L, H, wallMat, hx, H / 2, 0, -Math.PI / 2);
+    const wWest = plane(L, H, wallW, -hx, H / 2, 0, Math.PI / 2);
+    const wEast = plane(L, H, wallE, hx, H / 2, 0, -Math.PI / 2);
     const wNorth = plane(W, H, wallMat, 0, H / 2, -hz, 0);
     const wSouth = plane(W, H, wallMat, 0, H / 2, hz, Math.PI);
     pick.push(wWest, wEast, wNorth, wSouth);
+    wWest.receiveShadow = wEast.receiveShadow = wSouth.receiveShadow = true;
 
     // 牆腳與天花板邊緣的暗部（假環境遮蔽）
     const aoMat = new T.MeshBasicMaterial({ map: SV.vertTex([[0, 'rgba(0,0,0,0.3)'], [1, 'rgba(0,0,0,0)']]), transparent: true, depthWrite: false });
@@ -327,7 +357,7 @@
     // 三片洞洞板與配電箱
     const pegs = [[1.45, '#b24a6c', '#f0c9d4'], [2.98, '#b3283a', '#f2d48a'], [3.68, '#b9bcc0', '#5d6066']];
     pegs.forEach(([z, band, dot]) => {
-      const m = plane(0.62, 1.75, std({ map: pegPanelTexture(band, dot), roughness: 0.5, metalness: 0.3 }), hx - 0.045, 1.86, z, -Math.PI / 2);
+      const m = plane(0.62, 1.75, std({ map: pegPanelTexture(band, dot), roughness: 0.75, metalness: 0.05 }), hx - 0.045, 1.86, z, -Math.PI / 2);
       box(0.03, 1.75, 0.62, blackMat, hx - 0.016, 1.86, z);
       pick.push(m);
     });
@@ -352,21 +382,30 @@
       g.add(head);
     });
 
-    // ---------- 家具：一個 InstancedMesh（單位方塊＋每件顏色） ----------
-    const inst = [];
-    const add = (x, y, z, sx, sy, sz, ry, color) => inst.push({ x, y, z, sx, sy, sz, ry: ry || 0, color });
+    // ---------- 家具：三個 InstancedMesh（方塊、軟墊、圓柱，各自一次畫完） ----------
+    const inst = [], pads = [], rods = [];
+    const put = (list, x, y, z, sx, sy, sz, ry, color, rx) => list.push({ x, y, z, sx, sy, sz, ry: ry || 0, rx: rx || 0, color });
+    const add = (x, y, z, sx, sy, sz, ry, color) => put(inst, x, y, z, sx, sy, sz, ry, color);
     const C_OAK = 0xdcc49c, C_BLK = 0x17181a, C_SEAT = 0x2b2d31, C_SCR = 0x0c0d10, C_RED = 0x7a2f2a, C_GRY = 0x55585c;
     const r = rng(41);
     const shadowMat = new T.MeshBasicMaterial({ map: SV.radialTex('rgba(0,0,0,0.26)', 'rgba(0,0,0,0)'), transparent: true, depthWrite: false });
 
     function chair(cx, cz2, face, color) {
       const ry = face + (r() - 0.5) * 0.5, s = Math.sin(ry), c = Math.cos(ry);
-      add(cx, 0.47, cz2, 0.46, 0.06, 0.44, ry, color || C_SEAT);
-      add(cx + s * 0.2, 0.75, cz2 + c * 0.2, 0.42, 0.42, 0.045, ry, color || C_SEAT); // 椅背在遠離桌子的一側
-      add(cx, 0.25, cz2, 0.05, 0.4, 0.05, ry, C_BLK);
+      put(pads, cx, 0.47, cz2, 0.48, 0.085, 0.46, ry, color || C_SEAT);
+      put(pads, cx + s * 0.225, 0.78, cz2 + c * 0.225, 0.43, 0.46, 0.07, ry, color || C_SEAT, 0.13); // 椅背在遠離桌子的一側，略往後仰
+      put(rods, cx + s * 0.215, 0.55, cz2 + c * 0.215, 0.05, 0.2, 0.022, ry, C_BLK, 0.13);
+      put(rods, cx, 0.25, cz2, 0.05, 0.4, 0.05, ry, C_GRY);
+      put(rods, cx, 0.11, cz2, 0.09, 0.07, 0.09, ry, C_BLK);
+      [-1, 1].forEach((k) => { // 扶手
+        const ax = cx + c * 0.25 * k, az = cz2 - s * 0.25 * k;
+        put(pads, ax, 0.655, az, 0.05, 0.03, 0.25, ry, C_BLK);
+        put(rods, ax, 0.56, az, 0.028, 0.18, 0.028, ry, C_BLK);
+      });
       for (let k = 0; k < 5; k++) {
         const a = ry + (k * Math.PI * 2) / 5;
-        add(cx + Math.sin(a) * 0.14, 0.05, cz2 + Math.cos(a) * 0.14, 0.035, 0.03, 0.3, a, C_BLK);
+        add(cx + Math.sin(a) * 0.14, 0.075, cz2 + Math.cos(a) * 0.14, 0.035, 0.026, 0.28, a, C_BLK);
+        put(pads, cx + Math.sin(a) * 0.275, 0.031, cz2 + Math.cos(a) * 0.275, 0.05, 0.06, 0.055, a, C_BLK); // 輪子
       }
     }
     // 四人桌 180 × 120：淺木桌面、兩端黑色口字腳、中央線槽；seats 列出要擺椅子的位置 [dx, 側(+1 南/-1 北)]
@@ -401,33 +440,67 @@
       add(px + 0.15, 0.765, -4.1, 0.42, 0.016, 0.13, 0, C_BLK);
     });
 
-    const furn = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), std({ roughness: 0.5, metalness: 0.1 }), inst.length);
-    const m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), col = new T.Color();
-    inst.forEach((it, i) => {
-      e.set(0, it.ry, 0);
-      q.setFromEuler(e);
-      m4.compose(new T.Vector3(it.x, it.y, it.z), q, new T.Vector3(it.sx, it.sy, it.sz));
-      furn.setMatrixAt(i, m4);
-      furn.setColorAt(i, col.setHex(it.color));
-    });
-    furn.instanceMatrix.needsUpdate = true;
-    furn.instanceColor.needsUpdate = true;
-    furn.computeBoundingSphere();
-    furn.castShadow = true;
-    furn.receiveShadow = true;
-    g.add(furn);
-    pick.push(furn);
+    // 軟墊：把球面往方塊推，得到圓角飽滿的坐墊與椅背
+    const padGeo = new T.SphereGeometry(0.5, 20, 14), pp = padGeo.attributes.position;
+    for (let i = 0; i < pp.count; i++) {
+      const f = (v) => Math.sign(v) * Math.pow(Math.min(1, Math.abs(v) * 2), 0.42) * 0.5;
+      pp.setXYZ(i, f(pp.getX(i)), f(pp.getY(i)), f(pp.getZ(i)));
+    }
+    padGeo.computeVertexNormals();
+    const m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(0, 0, 0, 'YXZ'), col = new T.Color();
+    const bake = (geo, mat, list) => {
+      const furn = new T.InstancedMesh(geo, mat, list.length);
+      list.forEach((it, i) => {
+        e.set(it.rx, it.ry, 0);
+        q.setFromEuler(e);
+        m4.compose(new T.Vector3(it.x, it.y, it.z), q, new T.Vector3(it.sx, it.sy, it.sz));
+        furn.setMatrixAt(i, m4);
+        furn.setColorAt(i, col.setHex(it.color));
+      });
+      furn.instanceMatrix.needsUpdate = true;
+      furn.instanceColor.needsUpdate = true;
+      furn.computeBoundingSphere();
+      furn.castShadow = true;
+      furn.receiveShadow = true;
+      g.add(furn);
+      pick.push(furn);
+    };
+    bake(new T.BoxGeometry(1, 1, 1), std({ roughness: 0.48, metalness: 0.08 }), inst);
+    bake(padGeo, std({ roughness: 0.82 }), pads);
+    bake(new T.CylinderGeometry(0.5, 0.5, 1, 14), std({ roughness: 0.32, metalness: 0.6 }), rods);
 
     // ---------- 光 ----------
-    const hemi = new T.HemisphereLight(0xfffaf0, 0xb9b2a4, 0.78);
-    const sun = new T.DirectionalLight(0xffeccb, 3.0); // 北窗斜進來的日光，桌椅在地板上有影子
-    sun.position.set(-2.6, 8.5, -5.2);
+    const HEMI = 1.5, SUN = 4.6;
+    const hemi = new T.HemisphereLight(0xfdfaf4, 0xa79a86, HEMI);
+    const sun = new T.DirectionalLight(0xffdfae, SUN); // 北窗斜進來的日光：牆會擋光，只有窗格的形狀落在桌面與地板上
+    const sunDir = new T.Vector3(0.34, -0.62, 1).normalize();
+    sun.position.copy(sunDir).multiplyScalar(-14);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.left = -8; sun.shadow.camera.right = 8; sun.shadow.camera.top = 9; sun.shadow.camera.bottom = -9;
-    sun.shadow.camera.near = 1; sun.shadow.camera.far = 24;
-    sun.shadow.bias = -0.0006; sun.shadow.radius = 5;
-    g.add(hemi, sun, sun.target);
+    sun.shadow.camera.near = 1; sun.shadow.camera.far = 28;
+    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.012; sun.shadow.radius = 4;
+    // 歷史層的光：一盞清冷的月光勾出桌椅輪廓，一盞暖光從地圖往上照
+    const moon = new T.DirectionalLight(0x9db8e8, 0);
+    moon.position.set(5, 7, -6);
+    const ember = new T.PointLight(0xffc27a, 0, 6.5, 1.8);
+    ember.position.set(-0.4, 0.75, SV.DIM.centerZ);
+    g.add(hemi, sun, sun.target, moon, ember);
+    // 擋日光的牆（只算影子，不畫出來）：北牆窗洞以外的部分與天花板
+    const occ = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: T.DoubleSide });
+    const block = (w, h, x, y) => { const m = box(w, h, 0.1, occ, x, y, -hz - 0.08); m.castShadow = true; };
+    block(W + 2, 0.95, 0, 0.45); block(W + 2, 0.6, 0, H + 0.1);
+    block(W + 2, 0.06, 0, 2.27);
+    [-hx - 0.4].concat(winN).concat([hx + 0.4]).forEach((xc, i, a) => { if (i) { const l = i === 1 ? a[0] - 0.6 : a[i - 1] + 0.72, r2 = i === a.length - 1 ? xc + 0.6 : xc - 0.72; block(r2 - l, 2.2, (l + r2) / 2, 1.9); } });
+    winN.forEach((xc) => block(0.05, 2, xc, 1.8));
+    const roof = box(W + 2, 0.1, L + 2, occ, 0, H + 0.08, 0);
+    roof.castShadow = true;
+    const shafts = SV.lightShafts(g, winN, -hz, sunDir);
+    const gloss = SV.mirror(g, new T.PlaneGeometry(W, L), { k: 0.3, blur: 3, rip: 0.004, y: 0.0068 });
+    // 軌道燈打在畫上的光暈，白天也看得到
+    const pool = new T.MeshBasicMaterial({ map: SV.radialTex('rgba(255,222,165,0.5)', 'rgba(255,222,165,0)'), transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false });
+    SV.DIM.paintZ.forEach((z) => plane(1.9, 2.3, pool, -hx + 0.008, 1.95, z, Math.PI / 2));
+
 
     // ---------- 歷史層的背景：教室暗下來時牆與天花板溶解，四周是太魯閣峽谷（低彩度版） ----------
     const back = new T.Group();
@@ -483,9 +556,9 @@
       ax.fillStyle = ag; ax.fillRect(0, 0, 4, 256);
       backMat.alphaMap = new T.CanvasTexture(ac);
     }
-    const fadeMats = [wallMat, ceilMat, ledMat, downMat, frameMat, skyMat, aoMat];
+    const fadeMats = [wallMat, wallW, wallE, ceilMat, ledMat, downMat, frameMat, skyMat, aoMat];
     const cDay = new T.Color(0xffffff), cNight = new T.Color(0x93a4cc);
-    const ledDay = new T.Color(0xffffff), ledNight = new T.Color(0x23262b);
+    const ledDay = new T.Color(1.5, 1.46, 1.38), ledNight = new T.Color(0x23262b);
     const skyDay = new T.Color(0xffffff), skyNight = new T.Color(0x2a3550);
 
     const room = {
@@ -513,9 +586,17 @@
       },
       setDusk(f) {
         this.dusk = f;
-        hemi.intensity = 0.78 - 0.48 * f;
+        hemi.intensity = HEMI + (0.32 - HEMI) * f;
         hemi.color.copy(cDay).lerp(cNight, f);
-        sun.intensity = 3.0 * (1 - f);
+        sun.intensity = SUN * (1 - f);
+        moon.intensity = 1.5 * f;
+        ember.intensity = 5 * f;
+        shafts.material.uniforms.k.value = Math.pow(1 - f, 2);
+        shafts.visible = f < 0.97;
+        pool.opacity = 1 - 0.6 * f;
+        const gu = gloss.material.uniforms; // 白天是木地板的淡淡亮面；歷史層變成一片靜水，倒映光柱與山
+        gu.k.value = 0.3 + 0.5 * f; gu.blur.value = 3 - 2.2 * f; gu.rip.value = 0.004 + 0.026 * f;
+        if (SV.current === 'room') { SV.look.ao = 1 - 0.55 * f; SV.look.vig = 0.12 + 0.2 * f; }
         // 牆、天花板、窗一起淡出，露出峽谷
         const o = 1 - SV.smooth(0.2, 0.9, f);
         fadeMats.forEach((m) => { m.opacity = o; m.depthWrite = o > 0.98; });
