@@ -952,22 +952,48 @@
     return new T.Color().setRGB(d[0] / 255, d[1] / 255, d[2] / 255, T.SRGBColorSpace);
   }
 
+  // 展架的一頁：每一頁大小相同，字級取放得下的最大值；一欄太長就改成兩欄
+  const SHEET = { W: 2000, H: 1400 };
+  function fitSheet(make) {
+    const probe = (cols, z) => { SV.sheet = { W: SHEET.W, H: SHEET.H, cols, z, probe: true }; try { return make().cv.over; } finally { SV.sheet = null; } };
+    const best = (cols, max) => {
+      let v = probe(cols, max), z = max, lo = 0, hi = max;
+      if (v <= 1) return max;
+      for (let i = 0; i < 5 && !(v <= 1 && v > 0.96); i++) { // 高度約與字級平方成正比，照比例逼近
+        z *= Math.sqrt(0.985 / v);
+        if (z >= hi || z <= lo) z = (lo + hi) / 2;
+        v = probe(cols, z);
+        if (v <= 1) lo = z; else hi = z;
+      }
+      return lo || 0.4;
+    };
+    let cols = 1, z = best(1, 1.75);
+    if (z < 1.12) { const z2 = best(2, 1.5); if (z2 > z * 0.86) { cols = 2; z = z2; } }
+    SV.sheet = { W: SHEET.W, H: SHEET.H, cols, z };
+    try { return make(); } finally { SV.sheet = null; }
+  }
+
+  // only：只做第幾塊（省時間）；不給就全部做出來
   function chamberPanels(e) {
     const W = 1100, acc = e.color.light, out = [];
     const nm = dual(e.name_dual);
-    let p = new SV.Panel(W, 'paper', acc);
+    const add = (g, label, tab, make) => out.push({ g, label, tab, make });
+    add(0, '名字的來歷', '名字的來歷', () => {
+    const p = new SV.Panel(W, 'paper', acc);
     p.tag(`${e.years.replace('-', '–')}・${e.ethnic}`).gap(4).title(nm[0], 74);
     if (nm[1]) p.text(nm[1], 46, { color: acc, weight: 900 });
     p.text(e.place, 29, { color: p.t.mute }).rule()
       .label('名字的來歷').text(e.name_note, 34)
       .gap(16).label('學生怎麼讀這個事件').text(e.brief, 32, { color: p.t.sub })
       .gap(14).chips(e.focus);
-    out.push({ side: 'L', cv: p.finish(), label: '名字的來歷' });
+    return { cv: p.finish() };
+    });
 
     // 正史怎麼記：依原民會叢書整理的摘要（data/core_sources.json），每條附原書頁碼；全文連到官方網站
     if (e.core) {
       const secs = ['時間與地點', '起因', '經過', '結果與影響', '記載與記憶'];
       const mk = (title, names, last) => {
+        add(0, '正史怎麼記：' + title, title, () => {
         const q = new SV.Panel(W, 'paper', acc), marks = [];
         q.tag('正史怎麼記・原民會叢書').gap(4).title(title, 54)
           .text('以下是本展依原書整理的摘要，不是原文；括號內是原書頁碼。加引號的詞是當時官方的用語。', 25, { color: q.t.mute }).rule();
@@ -986,25 +1012,26 @@
           marks.push({ y: q.y, kind: 'link', item: { title: '國教院補充教材', path: e.core.naer, label: '國教院補充教材（PDF）　↗' } });
           q.gap(125);
         }
-        out.push({ side: 'L', cv: q.finish(), label: '正史怎麼記：' + title, marks, u: q.u, pad: q.pad });
+        return { cv: q.finish(), marks, u: q.u, pad: q.pad };
+        });
       };
       mk('事件怎麼發生', secs.slice(0, 3), false);
       mk('後來，以及兩種記法', secs.slice(3), true);
     }
 
-    if (e.draft) {
-      p = new SV.Panel(W, 'paper', AI_RED);
+    if (e.draft) add(1, 'AI 初稿（未經審查）', 'AI 初稿', () => {
+      const p = new SV.Panel(W, 'paper', AI_RED);
       p.tag('第一幕・AI 初稿（未經審查）').gap(4).title(e.draft.title, 58)
         .text('以下文句由 AI 生成，僅供審查，不得視為史實。它讀起來很順，可是它不是族人，它會說錯話。', 29, { color: AI_RED, weight: 900 })
         .rule();
       e.draft.quotes.forEach((q) => p.text('「' + q + '」', 36, { hi: true, bar: 'rgba(43,37,32,0.35)', indent: 34, lh: 1.7 }).gap(22));
       p.label('審稿提醒').text(e.draft.note, 30, { color: p.t.sub })
         .gap(14).text('標色字是清代或日治官方的用語，照錄原文供審查，不是本展的立場。', 25, { color: p.t.mute });
-      out.push({ side: 'L', cv: p.finish(), label: 'AI 初稿（未經審查）' });
-    }
+      return { cv: p.finish() };
+    });
 
-    if (e.rewrites.length) {
-      p = new SV.Panel(W, 'paper', acc);
+    if (e.rewrites.length) add(2, '紅筆對照', '紅筆對照', () => {
+      const p = new SV.Panel(W, 'paper', acc);
       p.tag('第二幕・紅筆對照').gap(4).title('學生把 AI 的句子改回來', 54).rule();
       e.rewrites.forEach((r, i) => {
         p.label('AI 寫的（AI 生成）').text(r.ai, 30, { color: p.t.mute, strike: true, strikeColor: 'rgba(179,38,30,0.75)', hi: false })
@@ -1013,11 +1040,11 @@
           .text('—— ' + r.student, 26, { color: acc, align: 'right' });
         if (i < e.rewrites.length - 1) p.rule();
       });
-      out.push({ side: 'R', cv: p.finish(), label: '紅筆對照' });
-    }
+      return { cv: p.finish() };
+    });
 
-    for (let i = 0; i < e.three.length; i += 2) {
-      p = new SV.Panel(W, 'paper', acc);
+    for (let i = 0; i < e.three.length; i += 2) add(2, '學生的三句', '學生的三句', () => {
+      const p = new SV.Panel(W, 'paper', acc);
       p.tag('第三幕・學生的三句').gap(4).title('事實 → 差異 → 省思', 54).rule();
       e.three.slice(i, i + 2).forEach((s, j, arr) => {
         p.text(s.student, 28, { color: acc, weight: 900 })
@@ -1026,24 +1053,26 @@
           .label('省思句').text(s.reflection, 35, { weight: 900 });
         if (j < arr.length - 1) p.rule();
       });
-      out.push({ side: 'R', cv: p.finish(), label: '學生的三句' });
-    }
+      return { cv: p.finish() };
+    });
 
-    p = new SV.Panel(W, 'paper', acc);
+    add(2, '佳句與學生成果', '佳句與成果', () => {
+    const p = new SV.Panel(W, 'paper', acc);
     p.tag('佳句與成果').gap(8);
     e.laurel.forEach((q) => p.text('「' + q.text + '」', 39, { weight: 900, bar: acc, indent: 34, lh: 1.55 }).text('—— ' + q.student, 26, { color: acc, align: 'right' }).gap(16));
     p.rule().label('這個事件的學生成果');
     e.outputs.forEach((o) => p.text(`${o.student}　${o.output}`, 29, { lh: 1.5 }));
     p.gap(12).label(`NotebookLM 筆記本 ${e.notebooks.length} 本`).text(e.notebooks.join('、'), 26, { color: p.t.mute });
-    out.push({ side: 'R', cv: p.finish(), label: '佳句與學生成果' });
+    return { cv: p.finish() };
+    });
 
-    if (e.audio.length) {
-      p = new SV.Panel(W, 'paper', acc);
+    if (e.audio.length) add(1, 'AI 口述導覽', '口述導覽', () => {
+      const p = new SV.Panel(W, 'paper', acc);
       const marks = [];
       p.tag('聆聽').gap(4).title('AI 口述導覽', 54)
         .text('NotebookLM 依史料生成的語音，內容為 AI 生成，請對照史料聆聽。', 27, { color: AI_RED, weight: 900 }).rule();
       e.audio.forEach((a) => {
-        p.text(a.title, 36, { weight: 900 }).text(a.note, 27, { color: p.t.sub });
+        p.cut().text(a.title, 36, { weight: 900 }).text(a.note, 27, { color: p.t.sub });
         marks.push({ y: p.y, kind: 'audio', item: a });
         p.gap(150);
       });
@@ -1051,9 +1080,9 @@
         p.rule().label('影片（一般瀏覽模式會另開分頁）');
         e.video.forEach((v) => { p.text(v.title, 31, { weight: 900 }); marks.push({ y: p.y, kind: 'video', item: v }); p.gap(130); });
       }
-      out.push({ side: 'L', cv: p.finish(), label: 'AI 口述導覽', marks, u: p.u, pad: p.pad });
-    }
-    return out;
+      return { cv: p.finish(), marks, u: p.u, pad: p.pad };
+    });
+    return out.sort((x, y) => x.g - y.g);
   }
 
   SV.makeWorld = function (id) {
@@ -1068,7 +1097,7 @@
       pick: [],
       bg: paper,
       title: e.name_dual,
-      spawn: { x: 0, z: 1.5, yaw: 0, pitch: 0.06 },
+      spawn: { x: 0, z: 1.5, yaw: 0, pitch: 0.1 },
       clamp(p) { const r = Math.hypot(p.x, p.z); if (r > 5.7) { p.x *= 5.7 / r; p.z *= 5.7 / r; } return true; },
       onLeave() { stopAudio(); SV.mirrorDrop(water); SV.scene.remove(grp); SV.disposeTree(grp); delete SV.worlds[id]; },
     };
@@ -1119,11 +1148,11 @@
     const water = SV.chamberScape(id, grp, paper, colored);
 
     // 正前方：這個事件的水墨地景
-    const PZ = -6.0, PS = 4.0;
+    const PZ = -6.0, PS = 2.3, PY = 3.06; // 畫掛在展架上方，不被擋住
     const frame = new T.Mesh(new T.BoxGeometry(PS + 0.12, PS + 0.12, 0.06), basic({ color: 0x1c1814 }));
-    frame.position.set(0, 0.55 + PS / 2, PZ - 0.035);
+    frame.position.set(0, PY + PS / 2, PZ - 0.035);
     const pic = new T.Mesh(new T.PlaneGeometry(PS, PS), SV.livePic(SV.imgs[e.image], 0.6));
-    pic.position.set(0, 0.55 + PS / 2, PZ);
+    pic.position.set(0, PY + PS / 2, PZ);
     grp.add(frame, pic);
     const tc = SV.canvas(2000, 420), tx2 = tc.getContext('2d'), nm = dual(e.name_dual);
     tx2.textAlign = 'center'; tx2.textBaseline = 'middle';
@@ -1132,70 +1161,145 @@
     tx2.fillText(nm[0], 1000, 120, 1900);
     tx2.fillStyle = e.color.light; tx2.font = SV.font(76, 900);
     tx2.fillText(nm[1] ? nm[1] : e.years.replace('-', '–'), 1000, 290, 1900);
-    const title = SV.panelMesh(tc, 5.4);
-    title.position.set(0, 0.55 + PS + 0.75, PZ);
+    const title = SV.panelMesh(tc, 2.9);
+    title.position.set(0, PY + PS + 0.38, PZ);
     grp.add(title);
     const np = new SV.Panel(900, 'paper', e.color.light);
     np.text(`${e.years.replace('-', '–')}｜${e.place}`, 36, { weight: 900, align: 'center' }).text(colored ? '水墨地景與四周山景皆為 AI 生成圖像，非歷史影像' : 'AI 生成水墨地景，非歷史影像', 27, { color: np.t.mute, align: 'center' });
     const note = SV.panelMesh(np.finish({ topBar: false, tail: 0.5 }), 2.2);
-    note.position.set(0, 0.3, PZ + 0.5);
-    note.rotation.x = -0.5;
+    note.position.set(PS / 2 + 1.25, PY + note.userData.h / 2, PZ);
     grp.add(note);
 
-    // 兩側面板
-    const RAD = 4.1, list = chamberPanels(e), risers = [];
-    // 閱讀順序：左側由畫往外 → 右側由畫往外 → 最後是口述導覽。面板角上的號碼與下方閱讀列都照這個順序
-    const isAudio = (it) => (it.marks || []).some((k) => k.kind === 'audio');
-    const route = list.filter((it) => it.side === 'L' && !isAudio(it)).concat(list.filter((it) => it.side === 'R'), list.filter(isAudio));
-    list.forEach((it, i) => { it.redo = () => chamberPanels(e)[i]; });
-    route.forEach((it, i) => { it.no = i + 1; it.route = route; });
-    const place = (items, sign) => items.forEach((it, i) => {
-      const many = items.length > 4; // 面板多的一側排密一點，免得最後一塊擋到回教室的門
-      const th = sign * (((many ? 34 : 40) + i * (many ? 27 : 32)) * PI) / 180;
-      let w = 1.8, h = (w * it.cv.height) / it.cv.width;
-      if (h > 3.0) { w *= 3.0 / h; h = 3.0; }
+    // 三座一樣大的展架，由左到右就是閱讀順序；每座一次只攤開一頁，其餘收在上方頁籤
+    const RAD = 4.1, BW = 2.3, BH = (BW * SHEET.H) / SHEET.W, Y0 = 0.5, TAB = 0.2, HEAD = 0.34, risers = [];
+    const route = chamberPanels(e), stands = [];
+    route.forEach((it, i) => {
+      it.no = i + 1;
+      it.route = route;
+      it.redo = it.make; // 放大閱讀時重新排成直式一欄
+      it.btns = [];
+    });
+    world.route = route;
+    const wood = basic({ color: 0x17130f });
+    ['認識這個事件', 'AI 怎麼寫', '學生怎麼說'].forEach((name, g) => {
+      const pages = route.filter((it) => it.g === g);
+      if (!pages.length) return;
+      const th = ((g - 1) * 35.5 * PI) / 180, top = Y0 + BH + TAB + HEAD, cy = Y0 + BH / 2;
       const pg = new T.Group();
-      pg.position.set(RAD * Math.sin(th), Math.max(1.62, h / 2 + 0.28), -RAD * Math.cos(th));
+      pg.position.set(RAD * Math.sin(th), 0, -RAD * Math.cos(th));
       pg.rotation.y = -th;
-      const m = SV.panelMesh(it.cv, w);
-      Object.assign(it, { w, h, cy: pg.position.y, x: pg.position.x, z: pg.position.z, ry: -th, btns: [] });
-      SV.hot(m, `${it.no}　靠近看：${it.label}`, () => SV.focusPanel(it));
-      const nb = SV.canvas(128, 128), nx = nb.getContext('2d');
-      nx.beginPath(); nx.arc(64, 64, 60, 0, PI * 2); nx.fillStyle = e.color.light; nx.fill();
-      nx.lineWidth = 6; nx.strokeStyle = '#FAF6ED'; nx.stroke();
-      nx.fillStyle = '#FFFFFF'; nx.font = SV.font(76, 900); nx.textAlign = 'center'; nx.textBaseline = 'middle';
-      nx.fillText(String(it.no), 64, 68);
-      const badge = SV.panelMesh(nb, 0.27);
-      badge.position.set(-w / 2 + 0.02, h / 2 - 0.01, 0.014);
-      pg.add(badge);
-      m.userData.hot.grow = m;
-      pg.add(m);
-      const sh = new T.Mesh(new T.PlaneGeometry(w * 1.25, 0.9), basic({ map: SV.radialTex('rgba(60,50,40,0.32)', 'rgba(60,50,40,0)'), transparent: true, depthWrite: false }));
+      const board = new T.Mesh(new T.BoxGeometry(BW + 0.1, top - Y0 + 0.08, 0.04), wood);
+      board.position.set(0, (top + Y0) / 2, -0.03);
+      pg.add(board);
+      [-0.8, 0.8].forEach((dx) => {
+        const leg = new T.Mesh(new T.BoxGeometry(0.06, Y0, 0.04), wood), foot = new T.Mesh(new T.BoxGeometry(0.07, 0.03, 0.5), wood);
+        leg.position.set(dx, Y0 / 2, -0.03);
+        foot.position.set(dx, 0.015, -0.03);
+        pg.add(leg, foot);
+      });
+      const sh = new T.Mesh(new T.PlaneGeometry(BW * 1.2, 1.1), basic({ map: SV.radialTex('rgba(60,50,40,0.36)', 'rgba(60,50,40,0)'), transparent: true, depthWrite: false }));
       sh.rotation.x = -PI / 2;
-      sh.position.set(0, -pg.position.y + 0.012, 0);
+      sh.position.y = 0.012;
       pg.add(sh);
-      (it.marks || []).forEach((mk) => {
-        const k = w / it.cv.width;
-        const isA = mk.kind === 'audio', isL = mk.kind === 'link', bw = isL ? 0.84 : 0.62;
+      // 展架標題
+      const hc = SV.canvas(1600, (1600 * HEAD) / BW), hx2 = hc.getContext('2d'), hm = hc.height / 2;
+      hx2.textBaseline = 'middle';
+      hx2.fillStyle = e.color.light;
+      hx2.beginPath(); hx2.arc(hm + 6, hm, hm * 0.62, 0, PI * 2); hx2.fill();
+      hx2.fillStyle = '#FFFFFF'; hx2.textAlign = 'center'; hx2.font = SV.font(hm * 0.86, 900);
+      hx2.fillText('一二三'[g], hm + 6, hm + 3);
+      hx2.fillStyle = '#FAF6ED'; hx2.textAlign = 'left'; hx2.font = SV.font(hm * 0.98, 900);
+      hx2.fillText(name, hm * 2 + 22, hm + 3);
+      const head = SV.panelMesh(hc, BW);
+      head.position.set(0, Y0 + BH + TAB + HEAD / 2, 0);
+      pg.add(head);
+
+      const stand = { cur: null, show: null };
+      const n = pages.length, tw = BW / Math.max(3, n);
+      pages.forEach((it, i) => {
+        // 頁籤：亮的是攤開的那一頁
+        const tab = (on) => {
+          const c = SV.canvas(Math.round(tw * 700), Math.round(TAB * 700)), x = c.getContext('2d');
+          x.fillStyle = on ? '#FAF6ED' : '#3A332B';
+          SV.roundRect(x, 4, 8, c.width - 8, c.height + 20, 16); x.fill();
+          if (on) { x.fillStyle = e.color.light; x.fillRect(4, c.height - 8, c.width - 8, 8); }
+          x.textAlign = 'center'; x.textBaseline = 'middle';
+          x.fillStyle = on ? '#221C16' : '#E4DAC6';
+          const same = pages.filter((q) => q.tab === it.tab), txt = `${it.no}　${it.tab}${same.length > 1 ? ' ' + (same.indexOf(it) + 1) : ''}`;
+          let px = 52;
+          do { x.font = SV.font(px, 900); px -= 2; } while (x.measureText(txt).width > c.width - 40);
+          x.fillText(txt, c.width / 2, c.height / 2 + 6);
+          return SV.tex(c);
+        };
+        const tOn = tab(true), tOff = tab(false);
+        const tm = new T.Mesh(new T.PlaneGeometry(tw, TAB), basic({ map: tOff, transparent: true }));
+        tm.position.set(-BW / 2 + tw * (i + 0.5), Y0 + BH + TAB / 2, 0.002);
+        SV.hot(tm, `${it.no}　${it.label}`, () => (SV.mode === 'screen' ? SV.focusPanel(it) : it.show()));
+        pg.add(tm);
+        it.tab3d = { mesh: tm, on: tOn, off: tOff };
+        Object.assign(it, { head, pg, pcy: cy, w: BW, h: BH + TAB, cy: cy + TAB / 2, x: pg.position.x, z: pg.position.z, ry: -th });
+        it.show = () => {
+          if (stand.cur === it) return;
+          if (stand.cur) { stand.cur.page.visible = false; stand.cur.tab3d.mesh.material.map = stand.cur.tab3d.off; }
+          const first = !stand.cur;
+          stand.cur = it;
+          if (!it.page) buildPage(it, pg, cy);
+          it.page.visible = true;
+          tm.material.map = tOn;
+          if (!first) SV.tween(0.32, (k) => { it.page.position.x = 0.1 * (1 - k); it.page.children[0].material.opacity = 0.25 + 0.75 * k; });
+        };
+      });
+      grp.add(pg);
+      world.pick.push(pg);
+      risers.push(pg);
+      stands.push(pg);
+      pages[0].show();
+    });
+    // 抵達後趁空檔把其餘各頁先備好，翻頁才不會頓一下
+    const prepare = () => {
+      const it = SV.worlds[id] === world && route.find((r) => !r.page);
+      if (!it) return;
+      buildPage(it, it.pg, it.pcy);
+      it.page.visible = false;
+      setTimeout(prepare, 260);
+    };
+    function buildPage(it, pg, cy) {
+      const s = fitSheet(it.make), k = BW / SHEET.W;
+      const page = (it.page = new T.Group());
+      it.cv = s.cv;
+      page.position.set(0, cy, 0.004);
+      const m = SV.panelMesh(s.cv, BW);
+      SV.hot(m, `${it.no}　靠近看：${it.label}`, () => SV.focusPanel(it));
+      m.userData.hot.grow = m;
+      page.add(m);
+      (s.marks || []).forEach((mk) => {
+        const isA = mk.kind === 'audio', isL = mk.kind === 'link', bw = (isL ? 467 : 344) * s.u * k, at = s.cv.at(mk.y);
         const play = SV.tex(pill(isA ? '▶　播放導聆' : mk.item.label || '另開分頁看影片　↗', isA ? e.color.light : '#3A3530', null, isL ? 50 : 56));
         const b = new T.Mesh(new T.PlaneGeometry(bw, bw * 0.208), basic({ map: play, transparent: true }));
         b.userData.play = play;
         if (isA) b.userData.pause = SV.tex(pill('❚❚　暫停', '#2B2520'));
-        b.position.set(-w / 2 + it.pad * k + bw / 2, h / 2 - (mk.y + (isA ? 70 : 60) * it.u) * k, 0.012);
+        b.position.set(-BW / 2 + at.x * k + bw / 2, BH / 2 - (at.y + (isA ? 70 : 60) * s.u) * k, 0.008);
         SV.hot(b, isA ? `播放：${mk.item.title}` : isL ? `另開分頁：${mk.item.title}` : `影片：${mk.item.title}`, () => {
           if (isA) toggleAudio(mk.item, b);
           else if (SV.mode === 'screen') window.open(mk.item.path, '_blank', 'noopener');
           else SV.say(isL ? '連結請在一般瀏覽模式開啟' : '影片請在一般瀏覽模式開啟');
         });
-        pg.add(b);
-        it.btns.push({ mesh: b, top: (mk.y + (isA ? 70 : 60) * it.u) / it.cv.height, left: it.pad / it.cv.width, w: bw / w });
+        b.renderOrder = 2; // 一定畫在頁面之後，圓角才不會透出後面的深色背板
+        page.add(b);
+        it.btns.push({ mesh: b });
       });
-      grp.add(pg);
-      world.pick.push(pg);
-      risers.push(pg);
-    });
-    place(list.filter((it) => it.side === 'L'), -1);
-    place(list.filter((it) => it.side === 'R'), 1);
+      pg.add(page);
+    }
+    // 走動時不穿過展架
+    const round = world.clamp;
+    world.clamp = (p, from) => {
+      const hit = (v) => stands.some((g) => {
+        const c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y), dx = v.x - g.position.x, dz = v.z - g.position.z;
+        return Math.abs(dx * c - dz * s) < BW / 2 + 0.2 && Math.abs(dx * s + dz * c) < 0.45;
+      });
+      round(p);
+      return !(hit(p) && !(from && hit(from)));
+    };
 
     // 回教室的門
     const gate = new T.Group();
@@ -1221,6 +1325,7 @@
     const baseRot = cyl ? cyl.rotation.y : 0;
     world.onEnter = () => {
       SV.sfx('arrive');
+      setTimeout(prepare, 2600);
       risers.forEach((pg, i) => {
         const y0 = pg.position.y;
         pg.position.y = y0 - 2.4;

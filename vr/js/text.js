@@ -91,18 +91,22 @@
   // ---- 面板：一路往下畫，最後裁成剛好的高度 ----
   // SV.panelZoom > 1：同樣的內容改排成窄欄大字（手機的「放大閱讀」用）
   function Panel(W, theme, accent) {
-    const z = SV.panelZoom || 1;
-    if (z > 1) W = Math.round(W * 0.73);
+    // SV.sheet = {W, H, z, cols}：把同樣的內容排進固定大小的一頁（事件展間的展架用），cols 2 時分成兩欄
+    const S = (this.sheet = SV.sheet || null);
+    const z = S ? S.z : SV.panelZoom || 1, full = W;
+    if (S) W = S.cols === 2 ? Math.round(S.W * 0.519) : S.W;
+    else if (z > 1) W = Math.round(W * 0.73);
     this.W = W;
-    this.pad = Math.round(W * 0.075);
-    this.c = SV.canvas(W, z > 1 ? 10800 : 4096);
+    this.pad = Math.round(S ? S.W * 0.04 : W * 0.075);
+    this.c = S && S.probe ? SV.canvas(4, 4) : SV.canvas(W, S ? S.H * 3 : z > 1 ? 10800 : 4096);
+    this.cuts = []; // 可以換欄的位置：{ y, p: 不得已才在這裡換的程度 }
     this.x = this.c.getContext('2d');
     this.x.textBaseline = 'middle';
     this.t = Object.assign({}, SV.THEMES[theme || 'paper']);
     if (accent) this.t.accent = accent;
     this.theme = theme || 'paper';
     this.y = this.pad;
-    this.u = (W / 1000) * z; // 以 1000 寬為基準的單位
+    this.u = ((S ? full : W) / 1000) * z; // 以 1000 寬為基準的單位
   }
   SV.Panel = Panel;
   const P = Panel.prototype;
@@ -121,7 +125,9 @@
     if ('letterSpacing' in x) x.letterSpacing = (o.ls ? o.ls * px : 0) + 'px';
     const lines = SV.layout(x, text, maxW, !!o.hi);
     const y0 = this.y;
-    lines.forEach((line) => {
+    if (o.bar && y0 !== this.noCut) this.cuts.push({ y: y0, p: 0.03 });
+    if (this.sheet && this.sheet.probe) this.y += lh * lines.length; // 只試算高度，不畫
+    else lines.forEach((line) => {
       const lw = line.reduce((s, tk) => s + x.measureText(tk.t).width, 0);
       let cx = o.align === 'center' ? left + (maxW - lw) / 2 : o.align === 'right' ? left + maxW - lw : left;
       const cy = this.y + lh / 2;
@@ -167,12 +173,18 @@
     this.x.fillStyle = color || this.t.edge;
     this.x.fillRect(this.pad, this.y + 16 * this.u, this.inner, Math.max(1, 2 * this.u));
     this.y += 34 * this.u;
+    this.cuts.push({ y: this.y, p: 0, rule: 34 * this.u });
     return this;
   };
 
   P.label = function (text, color) {
-    return this.text(text, 24, { color: color || this.t.mute, weight: 700, ls: 0.14, lh: 1.7 });
+    if (!this.cuts.length || this.cuts[this.cuts.length - 1].y !== this.y) this.cuts.push({ y: this.y, p: 0.05 });
+    this.text(text, 24, { color: color || this.t.mute, weight: 700, ls: 0.14, lh: 1.7 });
+    this.noCut = this.y; // 小標後面不換欄
+    return this;
   };
+
+  P.cut = function () { this.cuts.push({ y: this.y, p: 0 }); return this; };
 
   P.chips = function (list, color) {
     const x = this.x, u = this.u, px = 25 * u;
@@ -233,8 +245,41 @@
     return this;
   };
 
+  // 固定大小的一頁：內容排成一欄或兩欄，回傳的 canvas 帶 at(y)，可查原本高度 y 的東西落在頁面哪裡
+  P.finishSheet = function () {
+    const S = this.sheet, top = this.pad, end = this.y, room = S.H - top - this.pad * 0.7;
+    let cut = null, need = end - top;
+    if (S.cols === 2) {
+      let best = Infinity;
+      this.cuts.forEach((c) => {
+        const a = c.y - (c.rule || 0) - top, b = end - c.y, v = Math.max(a, b) + c.p * (end - top);
+        if (c.y < end - 4 && a > 0 && v < best) { best = v; cut = c; need = Math.max(a, b); }
+      });
+    }
+    const out = S.probe ? {} : SV.canvas(S.W, S.H);
+    out.over = need / room; // 大於 1 表示放不下，要再縮小
+    const dx = S.W - this.W;
+    out.at = (y) => (cut && y >= cut.y ? { x: dx + this.pad, y: y - cut.y + top } : { x: this.pad, y });
+    if (S.probe) return out;
+    const x = out.getContext('2d'), r = S.W * 0.008;
+    SV.roundRect(x, 0, 0, S.W, S.H, r);
+    x.fillStyle = this.t.bg.replace(/[\d.]+\)$/, '1)');
+    x.fill();
+    x.fillStyle = this.t.accent;
+    x.fillRect(0, 0, S.W, S.H * 0.009);
+    if (cut) {
+      const h1 = cut.y - (cut.rule || 0), h2 = end - cut.y + 4;
+      x.drawImage(this.c, 0, 0, this.W, h1, 0, 0, this.W, h1);
+      x.drawImage(this.c, 0, cut.y, this.W, h2, dx, top, this.W, h2);
+      x.fillStyle = this.t.edge;
+      x.fillRect(S.W / 2 - 1, top, 2, S.H - top * 2);
+    } else x.drawImage(this.c, 0, 0);
+    return out;
+  };
+
   P.finish = function (o) {
     o = o || {};
+    if (this.sheet) return this.finishSheet();
     const H = Math.round(this.y + this.pad * (o.tail == null ? 0.8 : o.tail));
     const out = SV.canvas(this.W, o.minH ? Math.max(H, o.minH) : H);
     const x = out.getContext('2d');

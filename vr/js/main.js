@@ -122,20 +122,31 @@
   };
   let focus = null;
   function setFocus(it) {
+    // 走近後架頂標題會跟畫面上方的抬頭疊在一起，先收起來
+    if (focus && focus.head) focus.head.visible = true;
+    if (it && it.head) it.head.visible = camera.aspect < 1.1; // 直式畫面放得下，不用收
+    document.body.classList.toggle('near', !!(it && it.head));
     focus = it;
-    $('readbar').classList.toggle('on', !!it);
-    document.body.classList.toggle('reading', !!it);
-    if (!it) return;
-    const r = it.route;
+    const w = worlds[SV.current], r = it ? it.route : w && w.route; // 在事件展間裡，沒靠近任何一頁時也留著 ← →，隨時接著看
+    $('readbar').classList.toggle('on', !!(it || r));
+    document.body.classList.toggle('reading', !!(it || r));
+    $('rbRead').hidden = !it;
+    if (it && r) r.last = it.no;
     $('rbPrev').hidden = $('rbNext').hidden = $('rbNo').hidden = !r;
-    if (r) { $('rbNo').textContent = `${it.no} / ${r.length}`; $('rbPrev').disabled = it.no === 1; $('rbNext').disabled = it.no === r.length; }
+    if (r) { const n = r.last || 0; $('rbNo').textContent = `${n} / ${r.length}`; $('rbPrev').disabled = n < 2; $('rbNext').disabled = n === r.length; $('rbNext').classList.toggle('first', !n); }
+  }
+  function turn(step) {
+    const w = worlds[SV.current], r = focus ? focus.route : w && w.route, it = r && r[(r.last || 0) - 1 + step];
+    if (it) SV.focusPanel(it);
   }
   SV.focusPanel = function (it) {
     if (st.busy) return;
+    if (it.show) it.show();
     if (SV.mode === 'screen' && focus === it && !moveTw) return openReader(it); // 已經站在面前，再點一次就放大
     setZoom(1);
     const v = SV.fitView(it);
-    SV.goto(v);
+    // 同一座展架翻頁時，人已經站在前面就不用再走
+    if (!(focus && focus !== it && !moveTw && Math.hypot(rig.position.x - v.x, rig.position.z - v.z) < 0.05 && Math.abs(st.yaw - v.yaw) < 0.05)) SV.goto(v);
     if (SV.mode === 'screen') setFocus(Object.assign(it, { sx: v.x, sz: v.z }));
   };
   // 放大閱讀：把同一塊面板的畫布放到網頁上，直接捲動看，內容與展場完全相同
@@ -143,14 +154,14 @@
     const box = $('readerPage');
     box.textContent = '';
     let cv = it.cv, re = null;
-    if ($('stage').clientWidth < 700 && it.redo) { // 窄螢幕：同樣的文字重新排成大字，不是把整張縮小
-      SV.panelZoom = 1.75;
+    if (it.redo) { // 同樣的文字重新排成直式一欄；窄螢幕再放大字級
+      SV.panelZoom = $('stage').clientWidth < 700 ? 1.75 : 1;
       try { re = it.redo(); cv = re.cv; } finally { SV.panelZoom = 1; }
     }
     cv.style.cssText = 'display:block;width:100%;height:auto';
     box.appendChild(cv);
     (it.btns || []).forEach((b0, i) => {
-      const mk = re && re.marks[i], b = mk ? { mesh: b0.mesh, top: (mk.y + (mk.kind === 'audio' ? 70 : 60) * re.u) / cv.height, left: re.pad / cv.width, w: 0.8 } : b0;
+      const mk = re && re.marks[i], b = mk ? { mesh: b0.mesh, top: (mk.y + (mk.kind === 'audio' ? 70 : 60) * re.u) / cv.height, left: re.pad / cv.width, w: Math.min(0.85, ((mk.kind === 'link' ? 467 : 344) * re.u) / cv.width) } : b0;
       const el = document.createElement('button'), img = document.createElement('canvas');
       el.className = 'rbtn';
       el.setAttribute('aria-label', b.mesh.userData.hot.label);
@@ -174,8 +185,8 @@
     return true;
   }
   function bindReader() {
-    $('rbPrev').addEventListener('click', () => focus && focus.route && SV.focusPanel(focus.route[focus.no - 2]));
-    $('rbNext').addEventListener('click', () => focus && focus.route && SV.focusPanel(focus.route[focus.no]));
+    $('rbPrev').addEventListener('click', () => turn(-1));
+    $('rbNext').addEventListener('click', () => turn(1));
     $('rbRead').addEventListener('click', () => focus && openReader(focus));
     $('readerClose').addEventListener('click', closeReader);
     $('reader').addEventListener('click', (e) => { if (e.target === $('reader')) closeReader(); });
@@ -183,7 +194,6 @@
 
   SV.enterWorld = function (id, view, color) {
     if (st.busy) return Promise.resolve();
-    setFocus(null);
     st.busy = true;
     SV.perfSkip(3);
     const col = color == null ? PAPER : color;
@@ -200,6 +210,7 @@
         SV.current = id;
         setView(view || w.spawn);
         if (w.onEnter) w.onEnter();
+        setFocus(null);
         markNav();
         if (SV.quest) SV.quest.visit(id);
         if (SV.mode === 'screen') SV.tween(1.25, (k) => { SV.setFovMul(1.32 - 0.32 * k); SV.look.rush = 0.5 * (1 - k); });
