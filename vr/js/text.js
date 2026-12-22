@@ -89,17 +89,20 @@
   };
 
   // ---- 面板：一路往下畫，最後裁成剛好的高度 ----
+  // SV.panelZoom > 1：同樣的內容改排成窄欄大字（手機的「放大閱讀」用）
   function Panel(W, theme, accent) {
+    const z = SV.panelZoom || 1;
+    if (z > 1) W = Math.round(W * 0.73);
     this.W = W;
     this.pad = Math.round(W * 0.075);
-    this.c = SV.canvas(W, 4096);
+    this.c = SV.canvas(W, z > 1 ? 10800 : 4096);
     this.x = this.c.getContext('2d');
     this.x.textBaseline = 'middle';
     this.t = Object.assign({}, SV.THEMES[theme || 'paper']);
     if (accent) this.t.accent = accent;
     this.theme = theme || 'paper';
     this.y = this.pad;
-    this.u = W / 1000; // 以 1000 寬為基準的單位
+    this.u = (W / 1000) * z; // 以 1000 寬為基準的單位
   }
   SV.Panel = Panel;
   const P = Panel.prototype;

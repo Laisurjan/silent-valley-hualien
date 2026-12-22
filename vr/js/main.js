@@ -107,8 +107,83 @@
     }, () => { moveTw = null; });
   };
 
+  // ---------- 閱讀面板 ----------
+  // 站到剛好看得到整塊面板的距離：扣掉上方抬頭與下方站點列、閱讀列佔去的高度
+  SV.fitView = function (it) {
+    const fx = Math.sin(it.ry), fz = Math.cos(it.ry);
+    let d = 2, pitch = 0.02;
+    if (SV.mode === 'screen') {
+      const H = $('stage').clientHeight || 800, top = 66, bot = 142, tan = Math.tan((st.baseFov * Math.PI) / 360);
+      d = Math.max(1.3, (it.h / 2 / tan) * (H / Math.max(200, H - top - bot)) * 1.04, (it.w / 2 / (tan * camera.aspect)) * 1.05);
+      d = Math.min(d, 3.9);
+      pitch = Math.atan2(it.cy - EYE, d) - Math.atan(((bot - top) / H) * tan);
+    }
+    return { x: it.x + fx * d, z: it.z + fz * d, yaw: it.ry, pitch };
+  };
+  let focus = null;
+  function setFocus(it) {
+    focus = it;
+    $('readbar').classList.toggle('on', !!it);
+    document.body.classList.toggle('reading', !!it);
+    if (!it) return;
+    const r = it.route;
+    $('rbPrev').hidden = $('rbNext').hidden = $('rbNo').hidden = !r;
+    if (r) { $('rbNo').textContent = `${it.no} / ${r.length}`; $('rbPrev').disabled = it.no === 1; $('rbNext').disabled = it.no === r.length; }
+  }
+  SV.focusPanel = function (it) {
+    if (st.busy) return;
+    if (SV.mode === 'screen' && focus === it && !moveTw) return openReader(it); // 已經站在面前，再點一次就放大
+    setZoom(1);
+    const v = SV.fitView(it);
+    SV.goto(v);
+    if (SV.mode === 'screen') setFocus(Object.assign(it, { sx: v.x, sz: v.z }));
+  };
+  // 放大閱讀：把同一塊面板的畫布放到網頁上，直接捲動看，內容與展場完全相同
+  function openReader(it) {
+    const box = $('readerPage');
+    box.textContent = '';
+    let cv = it.cv, re = null;
+    if ($('stage').clientWidth < 700 && it.redo) { // 窄螢幕：同樣的文字重新排成大字，不是把整張縮小
+      SV.panelZoom = 1.75;
+      try { re = it.redo(); cv = re.cv; } finally { SV.panelZoom = 1; }
+    }
+    cv.style.cssText = 'display:block;width:100%;height:auto';
+    box.appendChild(cv);
+    (it.btns || []).forEach((b0, i) => {
+      const mk = re && re.marks[i], b = mk ? { mesh: b0.mesh, top: (mk.y + (mk.kind === 'audio' ? 70 : 60) * re.u) / cv.height, left: re.pad / cv.width, w: 0.8 } : b0;
+      const el = document.createElement('button'), img = document.createElement('canvas');
+      el.className = 'rbtn';
+      el.setAttribute('aria-label', b.mesh.userData.hot.label);
+      el.style.cssText = `left:${b.left * 100}%;top:${b.top * 100}%;width:${b.w * 100}%`;
+      const paint = () => { const s = b.mesh.material.map.image; img.width = s.width; img.height = s.height; img.getContext('2d').drawImage(s, 0, 0); };
+      paint();
+      b.mesh.userData.onSwap = paint; // 播放／暫停的字樣跟著換
+      el.appendChild(img);
+      el.addEventListener('click', () => b.mesh.userData.hot.onSelect());
+      box.appendChild(el);
+    });
+    $('reader').classList.add('on');
+    $('reader').scrollTop = 0;
+    $('readerClose').focus({ preventScroll: true });
+  }
+  function closeReader() {
+    if (!$('reader').classList.contains('on')) return false;
+    $('reader').classList.remove('on');
+    ((focus && focus.btns) || []).forEach((b) => { b.mesh.userData.onSwap = null; });
+    $('readerPage').textContent = '';
+    return true;
+  }
+  function bindReader() {
+    $('rbPrev').addEventListener('click', () => focus && focus.route && SV.focusPanel(focus.route[focus.no - 2]));
+    $('rbNext').addEventListener('click', () => focus && focus.route && SV.focusPanel(focus.route[focus.no]));
+    $('rbRead').addEventListener('click', () => focus && openReader(focus));
+    $('readerClose').addEventListener('click', closeReader);
+    $('reader').addEventListener('click', (e) => { if (e.target === $('reader')) closeReader(); });
+  }
+
   SV.enterWorld = function (id, view, color) {
     if (st.busy) return Promise.resolve();
+    setFocus(null);
     st.busy = true;
     SV.perfSkip(3);
     const col = color == null ? PAPER : color;
@@ -136,7 +211,10 @@
   SV.gotoStop = function (s) {
     if (SV.mode === 'ar') return;
     navActive = s.id;
+    if (s.onGo) s.onGo();
+    setFocus(null);
     if (s.world !== SV.current) SV.enterWorld(s.world, s.view).then(markNav);
+    else if (s.item) SV.focusPanel(s.item);
     else if (s.view) SV.goto(s.view);
     markNav();
     if (s.say) SV.say(s.say, 4200);
@@ -298,6 +376,7 @@
 
     window.addEventListener('keydown', (e) => {
       if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+      if ($('reader').classList.contains('on')) { if (e.code === 'Escape') closeReader(); return; }
       keys[e.code] = true;
       if (e.code === 'Escape') { $('help').classList.remove('on'); if (SV.closeCard) SV.closeCard(); }
       if (/^Arrow|Space/.test(e.code)) e.preventDefault();
@@ -384,6 +463,8 @@
       ctrls.push(c);
     }
     renderer.xr.addEventListener('sessionstart', () => {
+      closeReader();
+      setFocus(null);
       document.body.classList.add('xr');
       rig.position.y = st.xrFloor ? 0 : EYE;
       $('tip').classList.remove('on');
@@ -492,12 +573,20 @@
 
   // ---------- 介面 ----------
   let navActive = 'entry';
+  // 建議路線：先說明與地圖，再看事件（依年代），最後才是遊戲與留言。站點列的號碼就是這個順序
+  const ROUTE = ['entry', 'intro', 'valley', 'board', 'wall', 'cepo', 'truku', 'cikasuan', 'dafen', 'ai', 'game', 'exit', 'refs'];
+  SV.markNext = function () { // 還沒去過的第一站輕輕發亮，提示下一步
+    const s = SV.quest && SV.stops.find((q) => !SV.quest.seen.has(q.id));
+    document.querySelectorAll('#nav .chip').forEach((b) => b.classList.toggle('next', !!s && b.dataset.id === s.id));
+  };
   function buildNav() {
     const nav = $('nav');
-    SV.stops.forEach((s) => {
+    SV.stops.sort((a, b) => ROUTE.indexOf(a.id) - ROUTE.indexOf(b.id));
+    SV.stops.forEach((s, i) => {
       const b = document.createElement('button');
       b.className = 'chip';
       b.dataset.id = s.id;
+      b.dataset.n = i + 1;
       b.textContent = s.label;
       if (s.color) b.style.setProperty('--c', s.color);
       b.addEventListener('click', () => SV.gotoStop(s));
@@ -591,6 +680,7 @@
     setView(introView(0));
 
     bindScreenInput(renderer.domElement);
+    bindReader();
     setupXR();
     SV.ctrls = ctrls;
     if (SV.xruiInit) SV.xruiInit();
@@ -659,6 +749,7 @@
           st.vy *= d; st.vp *= d;
           if (Math.abs(st.vy) + Math.abs(st.vp) < 0.01) st.vy = st.vp = 0;
         }
+        if (focus && !moveTw && Math.hypot(rig.position.x - focus.sx, rig.position.z - focus.sz) > 0.6) setFocus(null); // 走開了就收起閱讀列
         walkFeel(dt);
         const s = now / 1000, live = SV.calm ? 0 : 1; // 站著時有極輕的呼吸起伏，走路時隨步伐上下
         rig.rotation.y = st.yaw;

@@ -58,7 +58,7 @@
         target = 1 - SV.smooth(2.3, 3.7, dz);
         if (head.x < -3.9) target = Math.max(target, 1 - SV.smooth(3.4, 4.6, dz));
         // 站到公文桌前也暗下來
-        if (DIM.teacher && Math.hypot(head.x - DIM.teacher.x, head.z - (DIM.teacher.z + 1.5)) < 1.0) target = 1;
+        if (SV.gameOn && Math.hypot(head.x - DIM.teacher.x, head.z - (DIM.teacher.z + 1.5)) < 1.0) target = 1;
       }
       f += (target - f) * Math.min(1, dt * 1.7);
       SV.scene.fog.density = SV.mode === 'ar' ? 0 : 0.075 * f;
@@ -248,7 +248,8 @@
   }
 
   // ---------- 入口展覽說明 ----------
-  function buildSign() {
+  let signItem = null;
+  function signPanel() {
     const p = new SV.Panel(1000, 'dark');
     p.tag('國立花蓮高商・資訊館 403 敘原基地')
       .gap(6).title(D.meta.title, 108)
@@ -265,13 +266,25 @@
       .text('第一幕　AI 初稿（未經審查）\n第二幕　審稿桌（玻璃白板）\n第三幕　修訂後的展間（走進故事牆的畫）', 30, { lh: 1.7 })
       .gap(12)
       .text('水墨地景為 AI 生成圖像，非歷史影像；AI 生成文字一律標示，不視為史實。教室的尺寸依 114 學年度原住民族學習場域計畫的工程圖說，牆面與桌子配置依 115 年 12 月的現場照片重建；家具位置為目測，非測量值。', 23, { color: p.t.mute });
-    const m = SV.panelMesh(p.finish(), 1.28);
+    return p.finish();
+  }
+  function buildSign() {
+    const m = SV.panelMesh(signPanel(), 1.28);
     const h = m.userData.h;
     const grp = new T.Group();
-    // 掛在入口西側的南牆上（門與窗之間）
-    grp.position.set(0.9, Math.max(1.5, h / 2 + 0.3), hz - 0.03);
-    grp.rotation.y = PI;
-    grp.add(m);
+    // 立在入口走道上，面向剛進門的人
+    const S = DIM.sign, cy = Math.max(1.42, h / 2 + 0.3), wood = new T.MeshStandardMaterial({ color: 0x1c1814, roughness: 0.6 });
+    grp.position.set(S.x, cy, S.z);
+    grp.rotation.y = S.ry;
+    const back = new T.Mesh(new T.BoxGeometry(1.32, h + 0.04, 0.03), wood);
+    back.position.z = -0.022;
+    grp.add(m, back);
+    [-0.5, 0.5].forEach((dx) => {
+      const post = new T.Mesh(new T.BoxGeometry(0.05, cy, 0.04), wood), foot = new T.Mesh(new T.BoxGeometry(0.06, 0.03, 0.46), wood);
+      post.position.set(dx, -cy / 2, -0.055); foot.position.set(dx, 0.015 - cy, -0.04);
+      grp.add(post, foot);
+    });
+    signItem = { redo: () => ({ cv: signPanel() }), cv: m.material.map.image, w: 1.28, h, cy, x: S.x, z: S.z, ry: S.ry };
     SV.hot(grp, '展覽說明：這間教室在說什麼', () => SV.gotoStop(SV.stops.find((s) => s.id === 'intro')));
     g.add(grp);
     room.pick.push(grp);
@@ -890,12 +903,13 @@
   function defineStops() {
     const stops = [
       { id: 'entry', label: '入口', world: 'room', view: room.spawn },
-      { id: 'intro', label: '展覽說明', world: 'room', view: { x: 0.9, z: 4.6, yaw: PI, pitch: -0.02 } },
+      { id: 'intro', label: '展覽說明', world: 'room', item: signItem, get view() { return SV.fitView(signItem); } },
       { id: 'valley', label: '縱谷與時間軸', world: 'room', view: { x: 4.05, z: MAP.z, yaw: PI / 2, pitch: -0.34 }, say: '點地圖上的光柱看事件簡介；點牆上的畫走進展間' },
       { id: 'board', label: '審稿桌', world: 'room', view: { x: 2.9, z: DIM.boardZ, yaw: -PI / 2, pitch: 0 } },
       { id: 'wall', label: '故事牆', world: 'room', view: { x: -2.2, z: MAP.z, yaw: PI / 2, pitch: 0.1 }, say: '點任何一幅畫，走進那個事件的展間' },
     ];
-    D.order.forEach((id) => stops.push({ id, label: D.events[id].label, world: id, color: D.events[id].color.dark }));
+    D.order.slice().sort((a, b) => D.events[a].y0 - D.events[b].y0).forEach((id) => stops.push({ id, label: D.events[id].label, // 依年代先後
+      world: id, color: D.events[id].color.dark }));
     stops.push({ id: 'ai', label: '學生談 AI', world: 'room', view: { x: 2.7, z: -2.7, yaw: SV.yawTo(2.7, -2.7, DIM.display.x, DIM.display.z), pitch: 0 } });
     stops.push({ id: 'refs', label: '參考資料', world: 'room', view: { x: 3.55, z: DIM.refsZ - 0.25, yaw: -PI / 2, pitch: 0.04 } });
     stops.push({ id: 'exit', label: '出口牆', world: 'room', view: { x: 3.45, z: DIM.exitZ, yaw: -PI / 2, pitch: 0.06 } });
@@ -915,7 +929,7 @@
     stopAudio();
     const a = audio = new Audio(track.path);
     audio._path = track.path;
-    const set = (on) => { btn.material.map = on ? btn.userData.pause : btn.userData.play; btn.material.needsUpdate = true; };
+    const set = (on) => { btn.material.map = on ? btn.userData.pause : btn.userData.play; btn.material.needsUpdate = true; if (btn.userData.onSwap) btn.userData.onSwap(); };
     audio.addEventListener('play', () => set(true));
     audio.addEventListener('pause', () => set(false));
     audio.addEventListener('ended', () => set(false));
@@ -1130,6 +1144,11 @@
 
     // 兩側面板
     const RAD = 4.1, list = chamberPanels(e), risers = [];
+    // 閱讀順序：左側由畫往外 → 右側由畫往外 → 最後是口述導覽。面板角上的號碼與下方閱讀列都照這個順序
+    const isAudio = (it) => (it.marks || []).some((k) => k.kind === 'audio');
+    const route = list.filter((it) => it.side === 'L' && !isAudio(it)).concat(list.filter((it) => it.side === 'R'), list.filter(isAudio));
+    list.forEach((it, i) => { it.redo = () => chamberPanels(e)[i]; });
+    route.forEach((it, i) => { it.no = i + 1; it.route = route; });
     const place = (items, sign) => items.forEach((it, i) => {
       const many = items.length > 4; // 面板多的一側排密一點，免得最後一塊擋到回教室的門
       const th = sign * (((many ? 34 : 40) + i * (many ? 27 : 32)) * PI) / 180;
@@ -1139,8 +1158,16 @@
       pg.position.set(RAD * Math.sin(th), Math.max(1.62, h / 2 + 0.28), -RAD * Math.cos(th));
       pg.rotation.y = -th;
       const m = SV.panelMesh(it.cv, w);
-      const sx = (RAD - 2.0) * Math.sin(th), sz = -(RAD - 2.0) * Math.cos(th);
-      SV.hot(m, `靠近看：${it.label}`, () => SV.goto({ x: sx, z: sz, yaw: -th, pitch: 0.02 }));
+      Object.assign(it, { w, h, cy: pg.position.y, x: pg.position.x, z: pg.position.z, ry: -th, btns: [] });
+      SV.hot(m, `${it.no}　靠近看：${it.label}`, () => SV.focusPanel(it));
+      const nb = SV.canvas(128, 128), nx = nb.getContext('2d');
+      nx.beginPath(); nx.arc(64, 64, 60, 0, PI * 2); nx.fillStyle = e.color.light; nx.fill();
+      nx.lineWidth = 6; nx.strokeStyle = '#FAF6ED'; nx.stroke();
+      nx.fillStyle = '#FFFFFF'; nx.font = SV.font(76, 900); nx.textAlign = 'center'; nx.textBaseline = 'middle';
+      nx.fillText(String(it.no), 64, 68);
+      const badge = SV.panelMesh(nb, 0.27);
+      badge.position.set(-w / 2 + 0.02, h / 2 - 0.01, 0.014);
+      pg.add(badge);
       m.userData.hot.grow = m;
       pg.add(m);
       const sh = new T.Mesh(new T.PlaneGeometry(w * 1.25, 0.9), basic({ map: SV.radialTex('rgba(60,50,40,0.32)', 'rgba(60,50,40,0)'), transparent: true, depthWrite: false }));
@@ -1161,6 +1188,7 @@
           else SV.say(isL ? '連結請在一般瀏覽模式開啟' : '影片請在一般瀏覽模式開啟');
         });
         pg.add(b);
+        it.btns.push({ mesh: b, top: (mk.y + (isA ? 70 : 60) * it.u) / it.cv.height, left: it.pad / it.cv.width, w: bw / w });
       });
       grp.add(pg);
       world.pick.push(pg);

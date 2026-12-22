@@ -136,6 +136,8 @@
       const s = SV.stops.find((q) => q.id === id);
       if (!s) return;
       seen.add(id);
+      if (s.world !== 'room' && SV.gameReveal) SV.gameReveal();
+      if (SV.markNext) SV.markNext();
       const chip = document.querySelector(`#nav .chip[data-id="${id}"]`);
       if (chip) chip.classList.add('seen');
       const el = document.getElementById('quest');
@@ -350,8 +352,10 @@
         SV.stops.forEach((s) => {
           if (s.world !== SV.current) return;
           if (s.world !== 'room') return SV.quest.visit(s.id);
+          if (s.id === 'game' && !SV.gameOn) return;
           const v = s.view;
-          if (v && Math.hypot(head.x - v.x, head.z - v.z) < 1.25) SV.quest.visit(s.id);
+          const dy = v ? Math.abs(Math.atan2(Math.sin(SV.headYaw() - v.yaw), Math.cos(SV.headYaw() - v.yaw))) : 9; // 要站得夠近而且面向它才算看過
+          if (v && dy < 0.7 && Math.hypot(head.x - v.x, head.z - v.z) < 0.8) SV.quest.visit(s.id);
         });
       }
     });

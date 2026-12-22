@@ -414,6 +414,9 @@
     root = new T.Group();
     root.position.set(d.x, 0, d.z);
     room.group.add(root);
+    // 還沒走進任何一個事件之前，桌上不擺出遊戲：先知道發生過什麼事，再坐上那張桌子
+    root.visible = false;
+    SV.gameReveal = () => { SV.gameOn = root.visible = true; };
 
     // 牌堆
     const stack = new T.Mesh(new T.BoxGeometry(0.38, 0.07, 0.52), new T.MeshStandardMaterial({ color: 0xe9dfc8, roughness: 0.8 }));
@@ -469,6 +472,7 @@
     btnR.userData.hot.onHover = (on) => { if (S && phase === 'card' && !S.cur.one) drawHUD(on ? S.cur.R : null); };
     const stop = {
       id: 'game', label: '總督的算盤', world: 'room', say: '公文一張一張送到桌上：點左邊駁回，點右邊核准',
+      onGo: SV.gameReveal,
       get view() { // 直式畫面站遠一點，才看得到牌下方的按鈕
         const narrow = SV.camera.aspect < 1.15;
         return { x: d.x, z: d.z + (narrow ? 2.45 : 1.8), yaw: 0, pitch: narrow ? 0 : 0.07 };
@@ -519,6 +523,7 @@
       if (SV.mode !== 'ar' || mode === arMode) return;
       if (arMode === 'room') SV.arRoom(false); else if (arMode === 'game') gameEnd(); else mapEnd();
       arMode = mode;
+      if (mode !== 'map') SV.gameReveal();
       if (mode === 'game') {
         home = { parent: root.parent, pos: root.position.clone() };
         arG = new T.Group();

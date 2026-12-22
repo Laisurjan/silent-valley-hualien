@@ -49,10 +49,32 @@ body.paper #top::before{height:96px;background:linear-gradient(to bottom,rgba(25
   font-size:16px;font-weight:900;letter-spacing:.05em;white-space:nowrap;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
   transition:background .2s,color .2s,border-color .2s,transform .2s}
 .chip:active,.tool:active,.btn:active{transform:scale(.95)}
-.chip::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:9px;vertical-align:2px}
+.chip::before{content:attr(data-n);display:inline-block;min-width:1.1em;margin-right:8px;color:var(--c);font-variant-numeric:tabular-nums}
 .chip:hover{border-color:var(--c)}
 .chip.on{background:var(--c);color:#17120a;border-color:var(--c)}
-.chip.on::before{background:#17120a}
+.chip.on::before{color:#17120a}
+.chip.next:not(.on){border-color:var(--gold);animation:nx 2.2s ease-in-out infinite}
+@keyframes nx{50%{box-shadow:0 0 0 4px rgba(232,197,107,.28)}}
+
+/* 閱讀列與放大閱讀 */
+#readbar{position:absolute;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:6px;
+  padding:5px;border-radius:30px;background:rgba(18,15,11,.92);border:1px solid var(--gold);z-index:2;white-space:nowrap}
+#readbar.on{display:flex}
+#readbar button{height:46px;min-width:52px;padding:0 16px;border-radius:23px;font-size:18px;font-weight:900}
+#readbar button:disabled{opacity:.3}
+#readbar button[hidden],#readbar b[hidden]{display:none}
+#readbar b{min-width:58px;text-align:center;font-size:17px;color:var(--gold)}
+#rbRead{background:var(--gold);color:#1a1408;letter-spacing:.08em}
+body.reading #tip{display:none}
+#reader{position:absolute;inset:0;display:none;z-index:7;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;
+  background:rgba(8,6,4,.86);padding:calc(20px + env(safe-area-inset-top)) 12px 40px}
+#reader.on{display:block}
+#readerPage{position:relative;width:min(1000px,100%);margin:0 auto}
+.rbtn{position:absolute;padding:0;transform:translateY(-50%);line-height:0}
+.rbtn canvas{width:100%;height:auto}
+.rbtn:focus-visible,#readerClose:focus-visible{outline:3px solid var(--gold)}
+#readerClose{position:sticky;top:0;float:right;height:48px;padding:0 22px;border-radius:24px;background:var(--gold);color:#1a1408;font-size:18px;font-weight:900;letter-spacing:.1em;z-index:1}
+body.xr #readbar,body.xr #reader{display:none}
 
 #sndPanel{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(64px + env(safe-area-inset-top));width:min(300px,calc(100vw - 28px));padding:16px 18px;border-radius:16px;background:rgba(18,15,11,.94);border:1px solid var(--gold);display:none;z-index:5}
 #sndPanel.on{display:block}
@@ -151,7 +173,10 @@ body.xr #top,body.xr #navwrap,body.xr #tip,body.xr #say,body.xr #where{display:n
 <div id="where"></div>
 <div id="say" role="status"></div>
 <div id="tip"></div>
+<div id="readbar"><button id="rbPrev" aria-label="上一塊">←</button><b id="rbNo"></b><button id="rbNext" aria-label="下一塊">→</button><button id="rbRead">放大閱讀</button></div>
 <div id="navwrap"><nav id="nav" aria-label="展區站點"></nav></div>
+
+<div id="reader"><button id="readerClose">關閉</button><div id="readerPage"></div></div>
 
 <div id="help">
   <div class="card">
