@@ -71,6 +71,21 @@ IMAGES = {
     "truku_mural_shape": (1400, 84),
 }
 
+# 學生的心智圖：圖檔由雲端硬碟原檔壓縮而來，作者與歸屬照 data/0604_exhibit_data.json。
+# 只收 NotebookLM 的心智圖；同批的五張「資訊圖」有 AI 畫的族人像與查無出處的引句，依文化守則不放進展間。
+# terms：圖裡出現的官方用語，會在圖下註明不是本展立場。
+MINDMAP_DIR = IMG_DIR / "mindmaps"
+MINDMAPS = {
+    "1pjtgbuspq5LW-GPBawGNFR8Mtty_eUb7": ("cepo_1", []),
+    "1zvnaercNuEX32qNyRk-O9hQRRajQrQoE": ("cepo_2", []),
+    "1JyEVL3idjt9-OA2fa1vai1sIEwNRO3MX": ("cepo_3", ["開山撫番", "悍巢", "化番俚言"]),
+    "1aDSdfdcfwF0YhJV4epuczPbzVa9YjIOD": ("truku_1", ["太魯閣蕃", "討伐"]),
+    "1_gzIMmIjulLc_8OHckCn6GxcwHau1pMl": ("dafen_1", []),
+    "1CIBkv6kyN3VXTC6eXBPGGvVcGi-qMiBM": ("dafen_2", ["理蕃", "歸順", "殉職"]),
+    "1XD_iWOUzmjpiji30Acx5qQFzimmw9Hno": ("dafen_3", ["理蕃", "歸順蕃", "良蕃"]),
+    "17xdEjz_mZZAQ03uWDEnRqPjlAIrrDYDK": ("cikasuan_1", []),
+}
+
 FULL_NAME = re.compile(r"[一-鿿]{2,4}")
 
 
@@ -83,6 +98,21 @@ def _img_data_uri(name: str, longest: int, quality: int) -> str:
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=quality, optimize=True, progressive=True)
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _mindmaps(src: dict, eid: str) -> list[dict]:
+    out = []
+    by_id = {m["id"]: m for m in src["mindmaps"]}
+    for mid, (name, terms) in MINDMAPS.items():
+        m = by_id[mid]
+        if m["event"] != eid:
+            continue
+        path = MINDMAP_DIR / f"{name}.webp"
+        with Image.open(path) as im:
+            w, h = im.size
+        uri = "data:image/webp;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+        out.append({"student": m["student"], "terms": terms, "w": w, "h": h, "img": uri})
+    return out
 
 
 def _decimate(points: list[list[float]], keep_every: int) -> list[list[float]]:
@@ -246,6 +276,7 @@ def build() -> dict:
             "rewrites": [r for r in rb["rewrite_pairs"] if r["event"] == eid],
             "three": [t for t in rb["full_three_students"] if t["event"] == eid],
             "laurel": [q for q in rb["laurel_quotes"] if q["event"] == eid],
+            "maps": _mindmaps(src, eid),
         }
 
     for page in ex.FLIPBOOK_PAGES:
@@ -275,7 +306,7 @@ def build() -> dict:
 
     students = []
     for e in events.values():
-        students += [x["student"] for x in e["outputs"] + e["rewrites"] + e["three"] + e["laurel"]]
+        students += [x["student"] for x in e["outputs"] + e["rewrites"] + e["three"] + e["laurel"] + e["maps"]]
     students += [x["student"] for x in rb["ai_literacy"] + rb["exit_wall"]]
     _check_masked(students)
 

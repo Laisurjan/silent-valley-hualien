@@ -124,7 +124,7 @@
   function setFocus(it) {
     // 走近後架頂標題會跟畫面上方的抬頭疊在一起，先收起來
     if (focus && focus.head) focus.head.visible = true;
-    if (it && it.head) it.head.visible = camera.aspect < 1.1; // 直式畫面放得下，不用收
+    if (it && it.head) it.head.visible = camera.aspect < 1.1 && !it.map; // 直式畫面放得下，不用收
     document.body.classList.toggle('near', !!(it && it.head));
     focus = it;
     const w = worlds[SV.current], r = it ? it.route : w && w.route; // 在事件展間裡，沒靠近任何一頁時也留著 ← →，隨時接著看
@@ -160,6 +160,15 @@
     }
     cv.style.cssText = 'display:block;width:100%;height:auto';
     box.appendChild(cv);
+    if (it.map) { // 心智圖原圖另外放：字小的圖保持看得清楚的寬度，左右滑動看
+      const wrap = document.createElement('div'), im = document.createElement('img');
+      wrap.className = 'mapwrap';
+      im.src = it.map.img;
+      im.alt = it.label;
+      if (it.map.h > it.map.w * 1.2) im.style.minWidth = '940px';
+      wrap.appendChild(im);
+      box.appendChild(wrap);
+    }
     (it.btns || []).forEach((b0, i) => {
       const mk = re && re.marks[i], b = mk ? { mesh: b0.mesh, top: (mk.y + (mk.kind === 'audio' ? 70 : 60) * re.u) / cv.height, left: re.pad / cv.width, w: Math.min(0.85, ((mk.kind === 'link' ? 467 : 344) * re.u) / cv.width) } : b0;
       const el = document.createElement('button'), img = document.createElement('canvas');

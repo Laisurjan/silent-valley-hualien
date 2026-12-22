@@ -973,6 +973,32 @@
     try { return make(); } finally { SV.sheet = null; }
   }
 
+  // 學生的心智圖：直式一頁，上面作者、中間原圖、下面說明；圖檔載入後才補畫
+  const MAPSHEET = { W: 1800, H: 2520 }, MAPWIDE = { W: 2000, H: 1620 }; // 展間只有一張橫圖時用橫式
+  const mapNote = (m) => '學生用 NotebookLM 依史料整理，圖中文字由 AI 生成，請對照史料。' + (m.terms.length ? m.terms.map((t) => `「${t}」`).join('') + '是當時官方的用語，不是本展的立場。' : '');
+  function mapPage(m, acc, sheet, after) {
+    const { W, H } = sheet, c = SV.canvas(W, H), x = c.getContext('2d');
+    const draw = () => {
+      x.fillStyle = '#FAF6ED'; x.fillRect(0, 0, W, H);
+      x.fillStyle = acc; x.fillRect(0, 0, W, 16);
+      x.textBaseline = 'middle'; x.textAlign = 'left';
+      x.fillStyle = '#221C16'; x.font = SV.font(82, 900); x.fillText(m.student, 70, 110);
+      x.font = SV.font(46, 700);
+      const lines = SV.layout(x, mapNote(m), W - 140), y0 = H - 50 - lines.length * 68;
+      x.fillStyle = 'rgba(43,37,32,0.22)'; x.fillRect(70, 186, W - 140, 3); x.fillRect(70, y0 - 28, W - 140, 3);
+      x.fillStyle = '#4A4038';
+      lines.forEach((l, i) => { let cx = 70; l.forEach((k) => { x.fillText(k.t, cx, y0 + 34 + i * 68); cx += x.measureText(k.t).width; }); });
+      if (!m.pic || !m.pic.naturalWidth) return;
+      const bh = y0 - 28 - 189 - 60, k = Math.min((W - 70) / m.w, bh / m.h);
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(m.pic, (W - m.w * k) / 2, 219 + (bh - m.h * k) / 2, m.w * k, m.h * k);
+    };
+    draw();
+    if (!m.pic) { m.pic = new Image(); m.pic.src = m.img; }
+    if (!m.pic.complete) m.pic.addEventListener('load', () => { draw(); after(); }, { once: true });
+    return c;
+  }
+
   // only：只做第幾塊（省時間）；不給就全部做出來
   function chamberPanels(e) {
     const W = 1100, acc = e.color.light, out = [];
@@ -1091,6 +1117,17 @@
       }
       return { cv: p.finish(), marks, u: p.u, pad: p.pad };
     });
+    // 出口門兩側：學生的心智圖，先左後右
+    const half = Math.ceil(e.maps.length / 2);
+    e.maps.forEach((m, i) => {
+      const who = m.student.split('・').pop();
+      add(i < half ? 3 : 4, `${m.student} 的心智圖`, who, () => {
+        const p = new SV.Panel(W, 'paper', acc);
+        p.tag('學生的心智圖').gap(4).title(m.student, 54).text(mapNote(m) + (SV.panelZoom > 1 && m.h > m.w * 1.2 ? '圖很大，可以上下左右滑動看。' : ''), 28, { color: p.t.sub });
+        return { cv: p.finish() };
+      });
+      out[out.length - 1].map = m;
+    });
     return out.sort((x, y) => x.g - y.g);
   }
 
@@ -1180,7 +1217,8 @@
     grp.add(note);
 
     // 三座一樣大的展架，由左到右就是閱讀順序；每座一次只攤開一頁，其餘收在上方頁籤
-    const RAD = 4.1, BW = 2.3, BH = (BW * SHEET.H) / SHEET.W, Y0 = 0.5, TAB = 0.2, HEAD = 0.34, risers = [];
+    // 出口門兩側再各一座直式展架，放學生的心智圖
+    const Y0 = 0.5, TAB = 0.2, HEAD = 0.34, risers = [];
     const route = chamberPanels(e), stands = [];
     route.forEach((it, i) => {
       it.no = i + 1;
@@ -1190,17 +1228,18 @@
     });
     world.route = route;
     const wood = basic({ color: 0x17130f });
-    ['認識這個事件', 'AI 怎麼寫', '學生怎麼說'].forEach((name, g) => {
+    ['認識這個事件', 'AI 怎麼寫', '學生怎麼說', '學生的心智圖', '學生的心智圖'].forEach((name, g) => {
       const pages = route.filter((it) => it.g === g);
       if (!pages.length) return;
-      const th = ((g - 1) * 35.5 * PI) / 180, top = Y0 + BH + TAB + HEAD, cy = Y0 + BH / 2;
+      const rear = g > 2, wide = rear && e.maps.length === 1 && pages[0].map.w > pages[0].map.h, SH = wide ? MAPWIDE : rear ? MAPSHEET : SHEET, BW = wide ? 2 : rear ? 1.5 : 2.3, BH = (BW * SH.H) / SH.W, RAD = rear ? 5.3 : 4.1;
+      const th = ((rear ? (g === 3 ? (wide ? 156 : 159) : 201) : (g - 1) * 35.5) * PI) / 180, top = Y0 + BH + TAB + HEAD, cy = Y0 + BH / 2;
       const pg = new T.Group();
       pg.position.set(RAD * Math.sin(th), 0, -RAD * Math.cos(th));
       pg.rotation.y = -th;
       const board = new T.Mesh(new T.BoxGeometry(BW + 0.1, top - Y0 + 0.08, 0.04), wood);
       board.position.set(0, (top + Y0) / 2, -0.03);
       pg.add(board);
-      [-0.8, 0.8].forEach((dx) => {
+      [-0.35 * BW, 0.35 * BW].forEach((dx) => {
         const leg = new T.Mesh(new T.BoxGeometry(0.06, Y0, 0.04), wood), foot = new T.Mesh(new T.BoxGeometry(0.07, 0.03, 0.5), wood);
         leg.position.set(dx, Y0 / 2, -0.03);
         foot.position.set(dx, 0.015, -0.03);
@@ -1216,7 +1255,7 @@
       hx2.fillStyle = e.color.light;
       hx2.beginPath(); hx2.arc(hm + 6, hm, hm * 0.62, 0, PI * 2); hx2.fill();
       hx2.fillStyle = '#FFFFFF'; hx2.textAlign = 'center'; hx2.font = SV.font(hm * 0.86, 900);
-      hx2.fillText('一二三'[g], hm + 6, hm + 3);
+      hx2.fillText('一二三四五'[g], hm + 6, hm + 3);
       hx2.fillStyle = '#FAF6ED'; hx2.textAlign = 'left'; hx2.font = SV.font(hm * 0.98, 900);
       hx2.fillText(name, hm * 2 + 22, hm + 3);
       const head = SV.panelMesh(hc, BW);
@@ -1224,21 +1263,31 @@
       pg.add(head);
 
       const stand = { cur: null, show: null };
-      const n = pages.length, tw = BW / Math.max(3, n);
-      pages.forEach((it, i) => {
-        // 頁籤：亮的是攤開的那一頁
-        const tab = (on) => {
+      const hop = g === 2 && route.find((it) => it.map); // 第三座多一個頁籤，直接走到出口門旁的心智圖
+      const n = pages.length + (hop ? 1 : 0), tw = BW / Math.max(rear ? 2 : 3, n);
+      const label = (txt, on) => {
           const c = SV.canvas(Math.round(tw * 700), Math.round(TAB * 700)), x = c.getContext('2d');
           x.fillStyle = on ? '#FAF6ED' : '#3A332B';
           SV.roundRect(x, 4, 8, c.width - 8, c.height + 20, 16); x.fill();
           if (on) { x.fillStyle = e.color.light; x.fillRect(4, c.height - 8, c.width - 8, 8); }
           x.textAlign = 'center'; x.textBaseline = 'middle';
           x.fillStyle = on ? '#221C16' : '#E4DAC6';
-          const same = pages.filter((q) => q.tab === it.tab), txt = `${it.no}　${it.tab}${same.length > 1 ? ' ' + (same.indexOf(it) + 1) : ''}`;
           let px = 52;
           do { x.font = SV.font(px, 900); px -= 2; } while (x.measureText(txt).width > c.width - 40);
           x.fillText(txt, c.width / 2, c.height / 2 + 6);
           return SV.tex(c);
+      };
+      if (hop) {
+        const hm3 = new T.Mesh(new T.PlaneGeometry(tw, TAB), basic({ map: label('看心智圖　→', false), transparent: true }));
+        hm3.position.set(-BW / 2 + tw * (n - 0.5), Y0 + BH + TAB / 2, 0.002);
+        SV.hot(hm3, '到出口門旁看學生的心智圖', () => SV.focusPanel(hop));
+        pg.add(hm3);
+      }
+      pages.forEach((it, i) => {
+        // 頁籤：亮的是攤開的那一頁
+        const tab = (on) => {
+          const same = pages.filter((q) => q.tab === it.tab);
+          return label(`${it.no}　${it.tab}${same.length > 1 ? ' ' + (same.indexOf(it) + 1) : ''}`, on);
         };
         const tOn = tab(true), tOff = tab(false);
         const tm = new T.Mesh(new T.PlaneGeometry(tw, TAB), basic({ map: tOff, transparent: true }));
@@ -1246,7 +1295,7 @@
         SV.hot(tm, `${it.no}　${it.label}`, () => (SV.mode === 'screen' ? SV.focusPanel(it) : it.show()));
         pg.add(tm);
         it.tab3d = { mesh: tm, on: tOn, off: tOff };
-        Object.assign(it, { head, pg, pcy: cy, w: BW, h: BH + TAB, cy: cy + TAB / 2, x: pg.position.x, z: pg.position.z, ry: -th });
+        Object.assign(it, { head, pg, pcy: cy, bw: BW, bh: BH, sheet: SH, w: BW, h: BH + TAB, cy: cy + TAB / 2, x: pg.position.x, z: pg.position.z, ry: -th });
         it.show = () => {
           if (stand.cur === it) return;
           if (stand.cur) { stand.cur.page.visible = false; stand.cur.tab3d.mesh.material.map = stand.cur.tab3d.off; }
@@ -1258,6 +1307,7 @@
           if (!first) SV.tween(0.32, (k) => { it.page.position.x = 0.1 * (1 - k); it.page.children[0].material.opacity = 0.25 + 0.75 * k; });
         };
       });
+      pg.userData.bw = BW;
       grp.add(pg);
       world.pick.push(pg);
       risers.push(pg);
@@ -1273,11 +1323,13 @@
       setTimeout(prepare, 260);
     };
     function buildPage(it, pg, cy) {
-      const s = fitSheet(it.make), k = BW / SHEET.W;
+      const BW = it.bw, BH = it.bh;
+      let m = null;
+      const s = it.map ? { cv: mapPage(it.map, e.color.light, it.sheet, () => { if (m) m.material.map.needsUpdate = true; }) } : fitSheet(it.make), k = BW / s.cv.width;
       const page = (it.page = new T.Group());
       it.cv = s.cv;
       page.position.set(0, cy, 0.004);
-      const m = SV.panelMesh(s.cv, BW);
+      m = SV.panelMesh(s.cv, BW);
       SV.hot(m, `${it.no}　靠近看：${it.label}`, () => SV.focusPanel(it));
       m.userData.hot.grow = m;
       page.add(m);
@@ -1304,7 +1356,7 @@
     world.clamp = (p, from) => {
       const hit = (v) => stands.some((g) => {
         const c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y), dx = v.x - g.position.x, dz = v.z - g.position.z;
-        return Math.abs(dx * c - dz * s) < BW / 2 + 0.2 && Math.abs(dx * s + dz * c) < 0.45;
+        return Math.abs(dx * c - dz * s) < g.userData.bw / 2 + 0.2 && Math.abs(dx * s + dz * c) < 0.45;
       });
       round(p);
       return !(hit(p) && !(from && hit(from)));
