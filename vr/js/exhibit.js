@@ -989,13 +989,13 @@
     return { cv: p.finish() };
     });
 
-    // 正史怎麼記：依原民會叢書整理的摘要（data/core_sources.json），每條附原書頁碼；全文連到官方網站
+    // 原民會叢書怎麼記：依原民會叢書整理的摘要（data/core_sources.json），每條附原書頁碼；全文連到官方網站
     if (e.core) {
       const secs = ['時間與地點', '起因', '經過', '結果與影響', '記載與記憶'];
       const mk = (title, names, last) => {
-        add(0, '正史怎麼記：' + title, title, () => {
+        add(0, '原民會叢書怎麼記：' + title, title, () => {
         const q = new SV.Panel(W, 'paper', acc), marks = [];
-        q.tag('正史怎麼記・原民會叢書').gap(4).title(title, 54)
+        q.tag('原民會叢書怎麼記').gap(4).title(title, 54)
           .text('以下是本展依原書整理的摘要，不是原文；括號內是原書頁碼。加引號的詞是當時官方的用語。', 25, { color: q.t.mute }).rule();
         names.forEach((n) => {
           const its = e.core.items.filter((i) => i.section === n);
@@ -1017,6 +1017,15 @@
       };
       mk('事件怎麼發生', secs.slice(0, 3), false);
       mk('後來，以及兩種記法', secs.slice(3), true);
+      // 族人口述：只放叢書裡印出來的原句，附口述者與頁碼；書中沒有原句的事件就不設這一頁
+      if (e.core.oral.length) add(0, '族人怎麼說', '族人怎麼說', () => {
+        const q = new SV.Panel(W, 'paper', acc);
+        q.tag('族人口述・引自原民會叢書').gap(4).title('族人怎麼說', 54)
+          .text('以下照錄書中的口述原句，括號內是原書頁碼。每個人記得的不一定相同，也可能和文獻記載不同。', 25, { color: q.t.mute }).rule();
+        e.core.oral.forEach((o) => q.text(`「${o.text.replace(/’/g, "'")}」`, 34, { weight: 900, lh: 1.5, bar: acc, indent: 30 })
+          .text(`—— ${o.speaker}（${o.note}，頁 ${o.page}）`, 25, { color: q.t.sub, indent: 30 }).gap(14));
+        return { cv: q.finish() };
+      });
     }
 
     if (e.draft) add(1, 'AI 初稿（未經審查）', 'AI 初稿', () => {

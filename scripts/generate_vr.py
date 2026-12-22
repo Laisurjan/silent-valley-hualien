@@ -256,7 +256,7 @@ def build() -> dict:
                 "note": page["note"],
             }
 
-    # 正史核心資料：依原民會叢書整理的摘要（引文只留在來源檔供比對，不輸出到網頁）
+    # 叢書核心資料：依原民會叢書整理的摘要（引文只留在來源檔供比對，不輸出到網頁）
     core_file = ROOT / "data" / "core_sources.json"
     if core_file.exists():
         core = json.loads(core_file.read_text(encoding="utf-8"))
@@ -267,6 +267,7 @@ def build() -> dict:
                 "alilin": c["alilin"], "naer": c["naer"],
                 "items": [{"section": i["section"], "text": i["text"], "src": i.get("src", "cip"), "page": page(i)} for i in c["items"]],
                 "extra": [{"text": c[k]["text"], "page": page(c[k])} for k in ("place_name", "community") if c.get(k)],
+                "oral": [{"text": o["text"], "speaker": o["speaker"], "note": o["note"], "page": page(o)} for o in c.get("oral", [])],
             }
 
     cover = next(p for p in ex.FLIPBOOK_PAGES if p["kind"] == "cover")

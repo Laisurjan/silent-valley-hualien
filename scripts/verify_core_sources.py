@@ -52,6 +52,15 @@ def check_event(eid: str, ev: dict) -> list[str]:
             bad.append(f"{tag} section 不合規定：{it['section']}")
         if not 12 <= len(it["text"]) <= 64:
             bad.append(f"{tag} 摘要長度 {len(it['text'])}")
+    for o in ev.get("oral", []):  # 族人口述是照錄原句，展出的每個字都要在原書那一頁連續出現，頁碼也要對
+        tag = f"{eid} 口述 p{o['pdf_page']}「{o['text'][:14]}…」"
+        page = page_text(eid, "cip", int(o["pdf_page"]))
+        if squash(o["text"]).rstrip("。") not in page:
+            bad.append(f"{tag} 不是原書原句")
+        if o["print_page"] not in page[:80] + page[-80:]:
+            bad.append(f"{tag} 印刷頁碼不符")
+        if not o.get("speaker") or not o.get("note"):
+            bad.append(f"{tag} 缺口述者或採訪說明")
     return bad
 
 
@@ -63,9 +72,9 @@ def main() -> None:
     total = 0
     problems = []
     for eid, ev in events.items():
-        total += len(ev["items"])
+        total += len(ev["items"]) + len(ev.get("oral", []))
         problems += check_event(eid, ev)
-    print(f"檢查 {total} 條摘要，問題 {len(problems)} 項")
+    print(f"檢查 {total} 條摘要與口述，問題 {len(problems)} 項")
     for p in problems:
         print("  ✗", p)
     sys.exit(1 if problems else 0)
