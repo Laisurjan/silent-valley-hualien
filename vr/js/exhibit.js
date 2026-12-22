@@ -1004,6 +1004,21 @@
     const W = 1100, acc = e.color.light, out = [];
     const nm = dual(e.name_dual);
     const add = (g, label, tab, make) => out.push({ g, label, tab, make });
+    // 給第一次接觸的人：三行大字，再來是這間會看到的名詞（data/plain_notes.json，老師審定）
+    add(0, '三句話看懂這個事件', '三句話看懂', () => {
+      const p = new SV.Panel(W, 'paper', acc);
+      p.tag(`${e.years.replace('-', '–')}・${e.ethnic}`).gap(4).title('三句話看懂這個事件', 54).rule();
+      e.plain.brief.forEach((b) => p.text(b.label, 30, { color: acc, weight: 900 }).text(b.text, 44, { weight: 900, lh: 1.45 }).text(`頁 ${b.page}`, 24, { color: p.t.mute }).gap(16));
+      p.text('依原民會叢書整理的白話，不是原文；頁碼是原書頁碼。', 25, { color: p.t.mute });
+      return { cv: p.finish() };
+    });
+    add(0, '這間會看到的名詞', '名詞解釋', () => {
+      const p = new SV.Panel(W, 'paper', acc);
+      p.tag('名詞解釋').gap(4).title('這間會看到的名詞', 54)
+        .text('依原民會叢書整理的白話，括號內是原書頁碼；沒有頁碼的是一般用法。', 25, { color: p.t.mute }).rule();
+      e.plain.terms.forEach((t) => p.cut().text(t.term, 34, { color: acc, weight: 900 }).text(t.text + (t.page ? `（${t.book ? t.book + '叢書，' : ''}頁 ${t.page}）` : ''), 30, { lh: 1.5 }).gap(14));
+      return { cv: p.finish() };
+    });
     add(0, '名字的來歷', '名字的來歷', () => {
     const p = new SV.Panel(W, 'paper', acc);
     p.tag(`${e.years.replace('-', '–')}・${e.ethnic}`).gap(4).title(nm[0], 74);
@@ -1019,7 +1034,7 @@
     if (e.core) {
       const secs = ['時間與地點', '起因', '經過', '結果與影響', '記載與記憶'];
       const mk = (title, names, last) => {
-        add(0, '原民會叢書怎麼記：' + title, title, () => {
+        add(0, '原民會叢書怎麼記：' + title, title.split('，')[0], () => {
         const q = new SV.Panel(W, 'paper', acc), marks = [];
         q.tag('原民會叢書怎麼記').gap(4).title(title, 54)
           .text('以下是本展依原書整理的摘要，不是原文；括號內是原書頁碼。加引號的詞是當時官方的用語。', 25, { color: q.t.mute }).rule();

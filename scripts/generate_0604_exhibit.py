@@ -248,7 +248,7 @@ MINDMAP_MANIFEST = [
         "archived_by": "author_event",
         "title": "NotebookLM Mind Map",
         "file_name": "NotebookLM Mind Map (1).png",
-        "id": "1mkJDFA2BvL63Lp3RODvl_51dwsWHhZT-",  # 檔案擁有者不是這位學生，作者確認前不展出
+        "id": "1mkJDFA2BvL63Lp3RODvl_51dwsWHhZT-",  # 檔案擁有者不是這位學生，老師決定不展出
     },
     {
         "student": "商二乙 24・鍾O瑄",
@@ -584,12 +584,12 @@ EXIT_WALL = [
 EXIT_WALL_CLOSER = {"student": "多二甲 13・蔡O君", "text": "這片土地並非一片祥和，請將歷史銘記在心。"}
 
 # 各事件的學生產出對照（依事件理解卡的 Studio 選擇＋實際上傳的心智圖判定）。
-# 用班級＋座號＋屏蔽名，座號唯一可追蹤；兩位完全空白未產出者（潘O宇、邢O樺）不列。
+# 用班級＋座號＋屏蔽名，座號唯一可追蹤；未產出者不列。
 STUDENT_OUTPUTS = {
     "cepo": [
         {"student": "商二乙 30・潘O澕", "output": "心智圖"},
         {"student": "多二甲 13・蔡O君", "output": "心智圖"},
-        {"student": "英二乙 09・余O璿", "output": "心智圖"},
+        {"student": "英二乙 09・余O璿", "output": "資訊圖"},
         {"student": "商二乙 24・鍾O瑄", "output": "簡報"},
     ],
     "truku": [
@@ -605,7 +605,7 @@ STUDENT_OUTPUTS = {
     "cikasuan": [
         {"student": "多二甲 05・張O瑞", "output": "心智圖"},
         {"student": "商二乙 25・張O茹", "output": "音訊摘要"},
-        {"student": "商二乙 03・李O諺", "output": "心智圖"},
+        {"student": "商二乙 03・李O諺", "output": "資訊圖"},
     ],
 }
 
@@ -1927,7 +1927,7 @@ def build_html(data: dict, cinema: bool = False) -> str:
   <section id="mindmaps">
     <div class="wrap">
       <h2>學生心智圖</h2>
-      <p class="lead">心智圖由學生以 NotebookLM 依史料生成後上傳，圖中文字由 AI 生成，請對照史料。共 {esc(meta["mindmap_count"])} 張，這裡展出 {len(data["mindmaps"])} 張，其餘作者確認中。另有 {esc(meta["infographic_count"])} 張 NotebookLM 資訊圖，因為含有 AI 繪製的族人像，依本展的文化守則不展出。</p>
+      <p class="lead">心智圖由學生以 NotebookLM 依史料生成後上傳，圖中文字由 AI 生成，請對照史料。共 {esc(meta["mindmap_count"])} 張，這裡展出 {len(data["mindmaps"])} 張。另有 {esc(meta["infographic_count"])} 張 NotebookLM 資訊圖，因為含有 AI 繪製的族人像，依本展的文化守則不展出。</p>
       <div class="mindmap-grid">{mindmaps}</div>
     </div>
   </section>

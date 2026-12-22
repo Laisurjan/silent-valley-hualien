@@ -74,6 +74,15 @@ def main() -> None:
     for eid, ev in events.items():
         total += len(ev["items"]) + len(ev.get("oral", []))
         problems += check_event(eid, ev)
+    if len(sys.argv) != 3:  # 白話三行與名詞解釋：引句要在該頁，頁碼也要對
+        notes = json.loads((ROOT / "data" / "plain_notes.json").read_text(encoding="utf-8"))
+        rows = [(eid, x["label"], ref) for eid, v in notes["brief"].items() for x in v for ref in x["refs"]]
+        rows += [(x["event"], x["term"], ref) for x in notes["glossary"] for ref in x["refs"]]
+        total += len(rows)
+        for eid, name, ref in rows:
+            page = page_text(eid, "cip", ref["print_page"] + 2)  # 四本叢書都是 PDF 頁＝印刷頁＋2
+            if squash(ref["quote"]) not in page or str(ref["print_page"]) not in page[:60] + page[-60:]:
+                problems.append(f"{eid} {name} 頁 {ref['print_page']} 引句或頁碼不符")
     print(f"檢查 {total} 條摘要與口述，問題 {len(problems)} 項")
     for p in problems:
         print("  ✗", p)

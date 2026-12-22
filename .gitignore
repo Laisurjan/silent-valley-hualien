@@ -48,3 +48,6 @@ desktop.ini
 
 # 虛實展間：字型來源檔（子集化後內嵌於 vr/font.css）
 vr/vendor/_src/
+
+# 含學生完整姓名，只留在本機
+scripts/assign_events.py

@@ -88,6 +88,20 @@ def _img_data_uri(name: str, longest: int, quality: int) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
+def _plain_notes(eid: str, texts: str) -> dict:
+    """三句話看懂＋名詞解釋（data/plain_notes.json，老師審定）；名詞只列這個展間的文字裡真的出現過的。"""
+    notes = json.loads((ROOT / "data" / "plain_notes.json").read_text(encoding="utf-8"))
+    pages = lambda x: "、".join(str(p) for p in sorted({r["print_page"] for r in x["refs"]}))
+    book = {"cepo": "大港口事件", "truku": "太魯閣事件", "dafen": "大分事件", "cikasuan": "七腳川事件"}
+    pattern = {"蕃／番": "[蕃番]", "社": "[\\u4e00-\\u9fff]社(?![會群])", "Gaya": "(?i)gaya"}
+    terms = [
+        {"term": x["term"], "text": x["text"], "page": pages(x), "book": "" if x["event"] in (eid, None) else book[x["event"]]}
+        for x in notes["glossary"]
+        if re.search(pattern.get(x["term"], re.escape(x["term"])), texts)
+    ]
+    return {"brief": [{"label": x["label"], "text": x["text"], "page": pages(x)} for x in notes["brief"][eid]], "terms": terms}
+
+
 def _mindmaps(src: dict, eid: str) -> list[dict]:
     out = []
     for m in src["mindmaps"]:
@@ -286,6 +300,9 @@ def build() -> dict:
                 "extra": [{"text": c[k]["text"], "page": page(c[k])} for k in ("place_name", "community") if c.get(k)],
                 "oral": [{"text": o["text"], "speaker": o["speaker"], "note": o["note"], "page": page(o)} for o in c.get("oral", [])],
             }
+
+    for eid, ev in events.items():
+        ev["plain"] = _plain_notes(eid, _strings(ev))
 
     cover = next(p for p in ex.FLIPBOOK_PAGES if p["kind"] == "cover")
     back = next(p for p in ex.FLIPBOOK_PAGES if p["kind"] == "back")
