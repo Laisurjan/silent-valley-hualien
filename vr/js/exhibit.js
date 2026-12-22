@@ -228,7 +228,7 @@
     sp.tag('旁及：學生的參與').gap(4).title('學生做了什麼', 56).rule()
       .text('114 學年「多元文化與文學」課程，學生以上列來源建立 NotebookLM 筆記本，讀史料、畫心智圖、寫三句話。', 31)
       .gap(10)
-      .text(`NotebookLM 筆記本　${D.meta.notebook_count} 本\n心智圖　${D.meta.mindmap_count} 張\n開展前審查會　${D.meta.reviewers} 位學生審稿人（${rocDate(D.meta.review_date)}）`, 31, { weight: 900, lh: 1.7 })
+      .text(`NotebookLM 筆記本　${D.meta.notebook_count} 本\n心智圖　${D.meta.mindmap_count} 張、資訊圖　${D.meta.infographic_count} 張\n開展前審查會　${D.meta.reviewers} 位學生審稿人（${rocDate(D.meta.review_date)}）`, 31, { weight: 900, lh: 1.7 })
       .gap(10)
       .text('展間裡的學生文字出自事件理解卡與審查會問卷，輕修錯字，不改原意；只標科別與屏蔽後的姓名。', 28, { color: sp.t.sub })
       .rule().label('AI 生成內容')

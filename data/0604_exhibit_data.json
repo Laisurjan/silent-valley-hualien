@@ -1,11 +1,12 @@
 {
   "meta": {
     "title": "原住民十大歷史事件敘事展覽",
-    "generated_at": "2026-06-14",
+    "generated_at": "2026-12-22",
     "notebook_count": 12,
     "txt_count": 48,
     "media_count": 6,
-    "mindmap_count": 14
+    "mindmap_count": 9,
+    "infographic_count": 5
   },
   "events": [
     {
@@ -671,52 +672,15 @@
   ],
   "mindmaps": [
     {
-      "student": "英二乙 09・余O璿",
-      "event": "cepo",
-      "archived_by": "author_event",
-      "title": "學生上傳 PNG 心智圖 / 截圖 1",
-      "file_name": "unnamed (1).png",
-      "id": "1-SAv2DNcviPutduwYgvtJ-z1oySPP7Aw",
-      "drive_url": "https://drive.google.com/file/d/1-SAv2DNcviPutduwYgvtJ-z1oySPP7Aw/view",
-      "preview_url": "https://drive.google.com/file/d/1-SAv2DNcviPutduwYgvtJ-z1oySPP7Aw/preview"
-    },
-    {
-      "student": "英二乙 09・余O璿",
-      "event": "cepo",
-      "archived_by": "author_event",
-      "title": "學生上傳 PNG 心智圖 / 截圖 2",
-      "file_name": "unnamed.png",
-      "id": "1CA_y5gA6G9MSX_XrbPeVSMgeZk8C_GCT",
-      "drive_url": "https://drive.google.com/file/d/1CA_y5gA6G9MSX_XrbPeVSMgeZk8C_GCT/view",
-      "preview_url": "https://drive.google.com/file/d/1CA_y5gA6G9MSX_XrbPeVSMgeZk8C_GCT/preview"
-    },
-    {
-      "student": "多二甲 13・蔡O君",
-      "event": "cepo",
-      "title": "大港口事件 NotebookLM 心智圖",
-      "file_name": "NotebookLM Mind Map (2).png",
-      "id": "1JyEVL3idjt9-OA2fa1vai1sIEwNRO3MX",
-      "drive_url": "https://drive.google.com/file/d/1JyEVL3idjt9-OA2fa1vai1sIEwNRO3MX/view",
-      "preview_url": "https://drive.google.com/file/d/1JyEVL3idjt9-OA2fa1vai1sIEwNRO3MX/preview"
-    },
-    {
-      "student": "多二甲 13・蔡O君",
-      "event": "cepo",
-      "title": "大港口事件 NotebookLM 輸出截圖",
-      "file_name": "unnamed.png",
-      "id": "1SIscvG9OGMDOpmtYBM_xQxgM1ONSi5rq",
-      "drive_url": "https://drive.google.com/file/d/1SIscvG9OGMDOpmtYBM_xQxgM1ONSi5rq/view",
-      "preview_url": "https://drive.google.com/file/d/1SIscvG9OGMDOpmtYBM_xQxgM1ONSi5rq/preview"
-    },
-    {
       "student": "商二乙 30・潘O澕",
       "event": "cepo",
       "archived_by": "author_event",
       "title": "NotebookLM Mind Map",
       "file_name": "NotebookLM Mind Map.png",
       "id": "1pjtgbuspq5LW-GPBawGNFR8Mtty_eUb7",
-      "drive_url": "https://drive.google.com/file/d/1pjtgbuspq5LW-GPBawGNFR8Mtty_eUb7/view",
-      "preview_url": "https://drive.google.com/file/d/1pjtgbuspq5LW-GPBawGNFR8Mtty_eUb7/preview"
+      "file": "cepo_1",
+      "terms": [],
+      "image": "../assets/images/mindmaps/cepo_1.webp"
     },
     {
       "student": "商二乙 24・鍾O瑄",
@@ -724,18 +688,23 @@
       "title": "大港口事件心智圖",
       "file_name": "大港口事件-心智圖.png",
       "id": "1zvnaercNuEX32qNyRk-O9hQRRajQrQoE",
-      "drive_url": "https://drive.google.com/file/d/1zvnaercNuEX32qNyRk-O9hQRRajQrQoE/view",
-      "preview_url": "https://drive.google.com/file/d/1zvnaercNuEX32qNyRk-O9hQRRajQrQoE/preview"
+      "file": "cepo_2",
+      "terms": [],
+      "image": "../assets/images/mindmaps/cepo_2.webp"
     },
     {
-      "student": "商二乙 20・林O妏",
-      "event": "truku",
-      "archived_by": "author_event",
-      "title": "學生上傳 PNG 心智圖 / 截圖",
-      "file_name": "unnamed.png",
-      "id": "1dVu0XbHZyxY5vlKM13qrqEXVfrmNR1hy",
-      "drive_url": "https://drive.google.com/file/d/1dVu0XbHZyxY5vlKM13qrqEXVfrmNR1hy/view",
-      "preview_url": "https://drive.google.com/file/d/1dVu0XbHZyxY5vlKM13qrqEXVfrmNR1hy/preview"
+      "student": "多二甲 13・蔡O君",
+      "event": "cepo",
+      "title": "大港口事件 NotebookLM 心智圖",
+      "file_name": "NotebookLM Mind Map (2).png",
+      "id": "1JyEVL3idjt9-OA2fa1vai1sIEwNRO3MX",
+      "file": "cepo_3",
+      "terms": [
+        "開山撫番",
+        "悍巢",
+        "化番俚言"
+      ],
+      "image": "../assets/images/mindmaps/cepo_3.webp"
     },
     {
       "student": "商二乙 20・林O妏",
@@ -744,8 +713,12 @@
       "title": "NotebookLM Mind Map",
       "file_name": "NotebookLM Mind Map.png",
       "id": "1aDSdfdcfwF0YhJV4epuczPbzVa9YjIOD",
-      "drive_url": "https://drive.google.com/file/d/1aDSdfdcfwF0YhJV4epuczPbzVa9YjIOD/view",
-      "preview_url": "https://drive.google.com/file/d/1aDSdfdcfwF0YhJV4epuczPbzVa9YjIOD/preview"
+      "file": "truku_1",
+      "terms": [
+        "太魯閣蕃",
+        "討伐"
+      ],
+      "image": "../assets/images/mindmaps/truku_1.webp"
     },
     {
       "student": "多二甲 16・杜O蕎",
@@ -754,8 +727,9 @@
       "title": "NotebookLM Mind Map",
       "file_name": "NotebookLM Mind Map.png",
       "id": "1_gzIMmIjulLc_8OHckCn6GxcwHau1pMl",
-      "drive_url": "https://drive.google.com/file/d/1_gzIMmIjulLc_8OHckCn6GxcwHau1pMl/view",
-      "preview_url": "https://drive.google.com/file/d/1_gzIMmIjulLc_8OHckCn6GxcwHau1pMl/preview"
+      "file": "dafen_1",
+      "terms": [],
+      "image": "../assets/images/mindmaps/dafen_1.webp"
     },
     {
       "student": "商二乙 19・梁O芝",
@@ -763,8 +737,13 @@
       "title": "大分事件 NotebookLM Mind Map",
       "file_name": "NotebookLM Mind Map.png",
       "id": "1CIBkv6kyN3VXTC6eXBPGGvVcGi-qMiBM",
-      "drive_url": "https://drive.google.com/file/d/1CIBkv6kyN3VXTC6eXBPGGvVcGi-qMiBM/view",
-      "preview_url": "https://drive.google.com/file/d/1CIBkv6kyN3VXTC6eXBPGGvVcGi-qMiBM/preview"
+      "file": "dafen_2",
+      "terms": [
+        "理蕃",
+        "歸順",
+        "殉職"
+      ],
+      "image": "../assets/images/mindmaps/dafen_2.webp"
     },
     {
       "student": "商二乙 18・吳O瑤",
@@ -773,8 +752,13 @@
       "title": "NotebookLM Mind Map",
       "file_name": "NotebookLM Mind Map (1).png",
       "id": "1XD_iWOUzmjpiji30Acx5qQFzimmw9Hno",
-      "drive_url": "https://drive.google.com/file/d/1XD_iWOUzmjpiji30Acx5qQFzimmw9Hno/view",
-      "preview_url": "https://drive.google.com/file/d/1XD_iWOUzmjpiji30Acx5qQFzimmw9Hno/preview"
+      "file": "dafen_3",
+      "terms": [
+        "理蕃",
+        "歸順蕃",
+        "良蕃"
+      ],
+      "image": "../assets/images/mindmaps/dafen_3.webp"
     },
     {
       "student": "多二甲 05・張O瑞",
@@ -783,28 +767,9 @@
       "title": "NotebookLM Mind Map",
       "file_name": "NotebookLM Mind Map.png",
       "id": "17xdEjz_mZZAQ03uWDEnRqPjlAIrrDYDK",
-      "drive_url": "https://drive.google.com/file/d/17xdEjz_mZZAQ03uWDEnRqPjlAIrrDYDK/view",
-      "preview_url": "https://drive.google.com/file/d/17xdEjz_mZZAQ03uWDEnRqPjlAIrrDYDK/preview"
-    },
-    {
-      "student": "多二甲 05・張O瑞",
-      "event": "cikasuan",
-      "archived_by": "author_event",
-      "title": "NotebookLM Mind Map",
-      "file_name": "NotebookLM Mind Map (1).png",
-      "id": "1mkJDFA2BvL63Lp3RODvl_51dwsWHhZT-",
-      "drive_url": "https://drive.google.com/file/d/1mkJDFA2BvL63Lp3RODvl_51dwsWHhZT-/view",
-      "preview_url": "https://drive.google.com/file/d/1mkJDFA2BvL63Lp3RODvl_51dwsWHhZT-/preview"
-    },
-    {
-      "student": "商二乙 03・李O諺",
-      "event": "cikasuan",
-      "archived_by": "author_event",
-      "title": "學生上傳 PNG 心智圖 / 截圖",
-      "file_name": "unnamed.png",
-      "id": "14HFghxXwt4j1yy_IdZzg_XPj_HD7BdbQ",
-      "drive_url": "https://drive.google.com/file/d/14HFghxXwt4j1yy_IdZzg_XPj_HD7BdbQ/view",
-      "preview_url": "https://drive.google.com/file/d/14HFghxXwt4j1yy_IdZzg_XPj_HD7BdbQ/preview"
+      "file": "cikasuan_1",
+      "terms": [],
+      "image": "../assets/images/mindmaps/cikasuan_1.webp"
     }
   ],
   "reference_sources": {

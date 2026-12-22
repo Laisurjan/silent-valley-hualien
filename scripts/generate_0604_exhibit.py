@@ -164,6 +164,9 @@ GLOBAL_REFERENCE_SOURCES = {
 # 2026-06 盤點後依「作者研究的事件」歸檔（老師核可的預填）：
 # 標 archived_by="author_event" 者頁面註記「依作者研究事件歸檔」；
 # 原本就確認的（蔡/鍾/梁）不加註。
+# 有 file 的才展出：圖檔在 assets/images/mindmaps/{file}.webp（虛實展間讀同一份）；
+# terms 是圖裡出現的官方用語，會在圖下註明不是本展立場。
+# infographic=True 是 NotebookLM 資訊圖，不是心智圖：含 AI 繪製的族人像，依文化守則不展出。
 MINDMAP_MANIFEST = [
     {
         "student": "英二乙 09・余O璿",
@@ -172,6 +175,7 @@ MINDMAP_MANIFEST = [
         "title": "學生上傳 PNG 心智圖 / 截圖 1",
         "file_name": "unnamed (1).png",
         "id": "1-SAv2DNcviPutduwYgvtJ-z1oySPP7Aw",
+        "infographic": True,
     },
     {
         "student": "英二乙 09・余O璿",
@@ -180,6 +184,7 @@ MINDMAP_MANIFEST = [
         "title": "學生上傳 PNG 心智圖 / 截圖 2",
         "file_name": "unnamed.png",
         "id": "1CA_y5gA6G9MSX_XrbPeVSMgeZk8C_GCT",
+        "infographic": True,
     },
     {
         "student": "多二甲 16・杜O蕎",
@@ -188,6 +193,8 @@ MINDMAP_MANIFEST = [
         "title": "NotebookLM Mind Map",
         "file_name": "NotebookLM Mind Map.png",
         "id": "1_gzIMmIjulLc_8OHckCn6GxcwHau1pMl",
+        "file": "dafen_1",
+        "terms": [],
     },
     {
         "student": "多二甲 13・蔡O君",
@@ -195,6 +202,8 @@ MINDMAP_MANIFEST = [
         "title": "大港口事件 NotebookLM 心智圖",
         "file_name": "NotebookLM Mind Map (2).png",
         "id": "1JyEVL3idjt9-OA2fa1vai1sIEwNRO3MX",
+        "file": "cepo_3",
+        "terms": ["開山撫番", "悍巢", "化番俚言"],
     },
     {
         "student": "多二甲 13・蔡O君",
@@ -202,6 +211,7 @@ MINDMAP_MANIFEST = [
         "title": "大港口事件 NotebookLM 輸出截圖",
         "file_name": "unnamed.png",
         "id": "1SIscvG9OGMDOpmtYBM_xQxgM1ONSi5rq",
+        "infographic": True,
     },
     {
         "student": "多二甲 05・張O瑞",
@@ -210,6 +220,8 @@ MINDMAP_MANIFEST = [
         "title": "NotebookLM Mind Map",
         "file_name": "NotebookLM Mind Map.png",
         "id": "17xdEjz_mZZAQ03uWDEnRqPjlAIrrDYDK",
+        "file": "cikasuan_1",
+        "terms": [],
     },
     {
         "student": "商二乙 30・潘O澕",
@@ -218,6 +230,8 @@ MINDMAP_MANIFEST = [
         "title": "NotebookLM Mind Map",
         "file_name": "NotebookLM Mind Map.png",
         "id": "1pjtgbuspq5LW-GPBawGNFR8Mtty_eUb7",
+        "file": "cepo_1",
+        "terms": [],
     },
     {
         "student": "商二乙 19・梁O芝",
@@ -225,6 +239,8 @@ MINDMAP_MANIFEST = [
         "title": "大分事件 NotebookLM Mind Map",
         "file_name": "NotebookLM Mind Map.png",
         "id": "1CIBkv6kyN3VXTC6eXBPGGvVcGi-qMiBM",
+        "file": "dafen_2",
+        "terms": ["理蕃", "歸順", "殉職"],
     },
     {
         "student": "多二甲 05・張O瑞",
@@ -232,7 +248,7 @@ MINDMAP_MANIFEST = [
         "archived_by": "author_event",
         "title": "NotebookLM Mind Map",
         "file_name": "NotebookLM Mind Map (1).png",
-        "id": "1mkJDFA2BvL63Lp3RODvl_51dwsWHhZT-",
+        "id": "1mkJDFA2BvL63Lp3RODvl_51dwsWHhZT-",  # 檔案擁有者不是這位學生，作者確認前不展出
     },
     {
         "student": "商二乙 24・鍾O瑄",
@@ -240,6 +256,8 @@ MINDMAP_MANIFEST = [
         "title": "大港口事件心智圖",
         "file_name": "大港口事件-心智圖.png",
         "id": "1zvnaercNuEX32qNyRk-O9hQRRajQrQoE",
+        "file": "cepo_2",
+        "terms": [],
     },
     {
         "student": "商二乙 20・林O妏",
@@ -248,6 +266,7 @@ MINDMAP_MANIFEST = [
         "title": "學生上傳 PNG 心智圖 / 截圖",
         "file_name": "unnamed.png",
         "id": "1dVu0XbHZyxY5vlKM13qrqEXVfrmNR1hy",
+        "infographic": True,
     },
     {
         "student": "商二乙 20・林O妏",
@@ -256,6 +275,8 @@ MINDMAP_MANIFEST = [
         "title": "NotebookLM Mind Map",
         "file_name": "NotebookLM Mind Map.png",
         "id": "1aDSdfdcfwF0YhJV4epuczPbzVa9YjIOD",
+        "file": "truku_1",
+        "terms": ["太魯閣蕃", "討伐"],
     },
     {
         "student": "商二乙 18・吳O瑤",
@@ -264,6 +285,8 @@ MINDMAP_MANIFEST = [
         "title": "NotebookLM Mind Map",
         "file_name": "NotebookLM Mind Map (1).png",
         "id": "1XD_iWOUzmjpiji30Acx5qQFzimmw9Hno",
+        "file": "dafen_3",
+        "terms": ["理蕃", "歸順蕃", "良蕃"],
     },
     {
         "student": "商二乙 03・李O諺",
@@ -272,6 +295,7 @@ MINDMAP_MANIFEST = [
         "title": "學生上傳 PNG 心智圖 / 截圖",
         "file_name": "unnamed.png",
         "id": "14HFghxXwt4j1yy_IdZzg_XPj_HD7BdbQ",
+        "infographic": True,
     },
 ]
 
@@ -811,17 +835,11 @@ def copy_media() -> list[dict]:
 def collect_mindmaps() -> list[dict]:
     mindmaps = []
     for item in MINDMAP_MANIFEST:
-        file_id = item["id"]
-        mindmaps.append(
-            {
-                **item,
-                "drive_url": f"https://drive.google.com/file/d/{file_id}/view",
-                "preview_url": f"https://drive.google.com/file/d/{file_id}/preview",
-            }
-        )
+        if item.get("file"):
+            mindmaps.append({**item, "image": f"../assets/images/mindmaps/{item['file']}.webp"})
     # 已確認事件的排前面（依展區順序），待學生審查歸類的排後面
     order = {event_id: idx for idx, event_id in enumerate(EVENT_ORDER)}
-    mindmaps.sort(key=lambda m: order.get(m["event"], len(order)))
+    mindmaps.sort(key=lambda m: (order.get(m["event"], len(order)), m["file"]))
     return mindmaps
 
 
@@ -840,7 +858,8 @@ def build_data() -> dict:
             "notebook_count": len(notebooks),
             "txt_count": sum(n["txt_count"] for n in notebooks),
             "media_count": len([m for m in media if m["status"] == "copied"]),
-            "mindmap_count": len(mindmaps),
+            "mindmap_count": len([m for m in MINDMAP_MANIFEST if not m.get("infographic")]),
+            "infographic_count": len([m for m in MINDMAP_MANIFEST if m.get("infographic")]),
         },
         "events": [
             {
@@ -1018,7 +1037,8 @@ html.js .rv.on mark.stance{background-size:100% 2px;transition:background-size .
 .mindmap-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .mindmap-card{border:1px solid var(--line-soft);background:var(--bg-card);border-radius:8px;overflow:hidden}
 .mindmap-card figure{margin:0;background:#f5f1ea}
-.mindmap-card iframe{display:block;width:100%;aspect-ratio:16/10;border:0;background:#f5f1ea}
+.mindmap-card img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#faf6ed}
+.mindmap-note{font-size:15px;font-weight:600;line-height:1.7;margin:0 0 10px;color:var(--text-muted)}
 .mindmap-body{padding:14px}
 .mindmap-body h4{font-size:18px;margin:0 0 4px;color:var(--text-title)}
 .mindmap-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:var(--font-sans);font-size:12px;color:var(--text-muted);margin-bottom:10px}
@@ -1318,15 +1338,17 @@ def render_mindmap(item: dict) -> str:
     else:
         badge = '<span class="badge badge-pending">審查中｜待學生歸類</span>'
         title = "NotebookLM 心智圖"
+    terms = "".join(f"「{t}」" for t in item["terms"])
+    note = f'<p class="mindmap-note">{esc(terms)}是當時官方的用語，不是本展的立場。</p>' if terms else ""
     return f"""
 <article class="mindmap-card">
   <figure>
-    <iframe src="{esc(item["preview_url"])}" title="{esc(title)}" loading="lazy" allow="autoplay"></iframe>
+    <a href="{esc(item["image"])}" target="_blank" rel="noopener"><img src="{esc(item["image"])}" alt="{esc(title)}（{esc(item["student"])}）" loading="lazy"></a>
   </figure>
   <div class="mindmap-body">
     <h4>{esc(title)}</h4>
     <div class="mindmap-meta">{badge}<span>{esc(item["student"])}</span></div>
-    <a class="source-link" href="{esc(item["drive_url"])}" target="_blank" rel="noopener">開啟原始 PNG</a>
+    {note}<a class="source-link" href="{esc(item["image"])}" target="_blank" rel="noopener">放大看圖</a>
   </div>
 </article>
 """
@@ -1905,7 +1927,7 @@ def build_html(data: dict, cinema: bool = False) -> str:
   <section id="mindmaps">
     <div class="wrap">
       <h2>學生心智圖</h2>
-      <p class="lead">心智圖由學生以 NotebookLM 生成後上傳。原標示「審查中」的 10 張，已依「作者研究的事件」完成歸檔（卡片上有註記）；其餘 4 張為課堂先行確認。若瀏覽器阻擋嵌入預覽，可點「開啟原始 PNG」。</p>
+      <p class="lead">心智圖由學生以 NotebookLM 依史料生成後上傳，圖中文字由 AI 生成，請對照史料。共 {esc(meta["mindmap_count"])} 張，這裡展出 {len(data["mindmaps"])} 張，其餘作者確認中。另有 {esc(meta["infographic_count"])} 張 NotebookLM 資訊圖，因為含有 AI 繪製的族人像，依本展的文化守則不展出。</p>
       <div class="mindmap-grid">{mindmaps}</div>
     </div>
   </section>
